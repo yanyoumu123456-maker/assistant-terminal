@@ -49,6 +49,7 @@ fun WeatherLine(
     var info by remember { mutableStateOf<WeatherInfo?>(null) }
     var busy by remember { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
 
     fun load() {
         busy = true
@@ -57,6 +58,7 @@ fun WeatherLine(
                 val got = latLon?.let { (lat, lon) -> WeatherApi.fetchByLocation(lat, lon) }
                     ?: WeatherApi.fetchByCity(city)
                 info = got
+                failed = got == null
                 busy = false
             }.start()
         }
@@ -80,6 +82,7 @@ fun WeatherLine(
     val primary = when {
         busy && info == null -> "定位中…"
         info != null -> info!!.line()
+        failed && fallbackWeather.isBlank() -> "天气没取到"
         else -> fallbackWeather
     }
     val secondary = when {

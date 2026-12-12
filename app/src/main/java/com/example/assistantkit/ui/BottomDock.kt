@@ -31,6 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -73,11 +77,21 @@ fun BottomDock(
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        // 内缩之后的可分配宽度，除以格数就是每格；滑块与图标共用这一个值
         val cell = (maxWidth - INSET * 2) / tabs.size
         val pillWidth = cell - INSET * 2
-        val targetX by animateDpAsState(
-            targetValue = INSET + cell * index.coerceIn(0, tabs.size - 1),
+
+        // 每个格子的中心（像素），由子项自己量出来；量不到时用格宽推算兜底
+        val centers = remember { mutableStateMapOf<Int, Float>() }
+        val density = LocalDensity.current
+        val safeIndex = index.coerceIn(0, tabs.size - 1)
+        val measuredCenter = centers[safeIndex]
+        val targetX: Dp = if (measuredCenter != null) {
+            with(density) { (measuredCenter.toDp() - pillWidth / 2) }
+        } else {
+            INSET + cell * safeIndex
+        }
+        val animatedX by animateDpAsState(
+            targetValue = targetX,
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessVeryLow
@@ -103,7 +117,7 @@ fun BottomDock(
 
                 Box(
                     modifier = Modifier
-                        .offset(x = targetX, y = INSET)
+                        .offset(x = animatedX, y = INSET)
                         .width(pillWidth)
                         .height(PILL_HEIGHT)
                         .background(Pal.acSoft, PillShape)
@@ -120,6 +134,7 @@ fun BottomDock(
                             selected = i == index,
                             cellWidth = cell,
                             pillWidth = pillWidth,
+                            onMeasured = { centerPx -> centers[i] = centerPx },
                             onClick = { onSelect(i) }
                         )
                     }
@@ -135,6 +150,7 @@ private fun DockItem(
     selected: Boolean,
     cellWidth: Dp,
     pillWidth: Dp,
+    onMeasured: (Float) -> Unit = {},
     onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
@@ -149,6 +165,10 @@ private fun DockItem(
         modifier = Modifier
             .width(cellWidth)
             .fillMaxHeight()
+            .onGloballyPositioned { coords ->
+                val b = coords.boundsInParent()
+                onMeasured(b.left + b.width / 2f)
+            }
             .clickable(
                 interactionSource = source,
                 indication = null,

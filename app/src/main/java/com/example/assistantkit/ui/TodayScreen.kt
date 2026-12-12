@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -72,6 +73,7 @@ fun TodayScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Pal.bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp)
     ) {
