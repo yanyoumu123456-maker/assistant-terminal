@@ -28,14 +28,24 @@ data class WeatherInfo(
     val temperature: Double,
     val windDirection: String,
     val windPower: String,
-    val humidity: Int
+    val humidity: Int,
+    val tempMax: Double = Double.NaN,
+    val tempMin: Double = Double.NaN
 ) {
     fun line(): String {
         val t = if (temperature.isFinite()) {
             val rounded = Math.round(temperature * 10.0) / 10.0
             rounded.toString().removeSuffix(".0") + "°"
         } else ""
-        return listOf(weather, t).filter { it.isNotBlank() }.joinToString(" ")
+        val range = if (tempMax.isFinite() && tempMin.isFinite()) {
+            fmt(tempMin) + "–" + fmt(tempMax)
+        } else ""
+        return listOf(weather, t, range).filter { it.isNotBlank() }.joinToString(" ")
+    }
+
+    private fun fmt(v: Double): String {
+        val r = Math.round(v * 10.0) / 10.0
+        return r.toString().removeSuffix(".0") + "°"
     }
 
     fun wind(): String = listOf(windDirection, windPower).filter { it.isNotBlank() }.joinToString(" ")
@@ -80,16 +90,26 @@ object WeatherApi {
     private fun openMeteo(lat: Double, lon: Double): Result<WeatherInfo> = runCatching {
         val url = OPEN_METEO + "?latitude=" + lat + "&longitude=" + lon +
             "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m" +
+            "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1" +
             "&timezone=Asia%2FShanghai"
         val body = get(url, auth = null)
-        val cur = JSONObject(body).getJSONObject("current")
+        val root = JSONObject(body)
+        val cur = root.getJSONObject("current")
+        var tMax = Double.NaN
+        var tMin = Double.NaN
+        root.optJSONObject("daily")?.let { d ->
+            d.optJSONArray("temperature_2m_max")?.optDouble(0, Double.NaN)?.let { tMax = it }
+            d.optJSONArray("temperature_2m_min")?.optDouble(0, Double.NaN)?.let { tMin = it }
+        }
         WeatherInfo(
             city = "",
             weather = wmoText(cur.optInt("weather_code", -1)),
             temperature = cur.optDouble("temperature_2m", Double.NaN),
             windDirection = windDirText(cur.optDouble("wind_direction_10m", Double.NaN)),
             windPower = windPowerText(cur.optDouble("wind_speed_10m", Double.NaN)),
-            humidity = cur.optInt("relative_humidity_2m", -1)
+            humidity = cur.optInt("relative_humidity_2m", -1),
+            tempMax = tMax,
+            tempMin = tMin
         )
     }
 
