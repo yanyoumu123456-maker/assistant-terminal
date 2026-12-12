@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -224,36 +225,90 @@ fun WebImportDialog(
     }
 }
 
-/** 开学日期输入行：所有导入方式都用这一个，保证口径一致。 */
+/**
+ * 开学日期：年、月、日三个独立格子，各自只收数字，中间不留符号。
+ * 填齐且合法就自动拼成 2026-09-07 交给上层；不合法时给出提示，不静默存错。
+ */
 @Composable
 fun TermStartRow(
     value: String,
     onChange: (String) -> Unit,
-    hint: String
+    hint: String = ""
 ) {
-    val ok = normalizeDate(value) != null
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("开学日期", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Pal.t2)
-        Spacer(Modifier.padding(horizontal = 6.dp))
-        Box(
-            Modifier
-                .width(150.dp)
-                .background(Pal.surface, RoundedCornerShape(8.dp))
-                .border(1.dp, if (ok || value.isBlank()) Pal.line else Pal.ac, RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
+    val iso = normalizeDate(value)
+    val parts = (iso ?: "").split("-")
+    var year by remember { mutableStateOf(parts.getOrNull(0).orEmpty()) }
+    var month by remember { mutableStateOf(parts.getOrNull(1).orEmpty()) }
+    var day by remember { mutableStateOf(parts.getOrNull(2).orEmpty()) }
+
+    fun rebuild() {
+        val y = year.trim()
+        val m = month.trim()
+        val d = day.trim()
+        if (y.length == 4 && m.isNotEmpty() && d.isNotEmpty()) {
+            val padded = y + "-" + m.padStart(2, '0') + "-" + d.padStart(2, '0')
+            onChange(normalizeDate(padded) ?: padded)
+        } else {
+            onChange("")
+        }
+    }
+
+    val bad = value.isBlank() && (year.isNotEmpty() || month.isNotEmpty() || day.isNotEmpty())
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("开学日期", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Pal.t2)
+            Spacer(Modifier.width(8.dp))
+            DateBox(year, "年", 56.dp) { v ->
+                year = v.filter { it.isDigit() }.take(4)
+                rebuild()
+            }
+            Spacer(Modifier.width(5.dp))
+            DateBox(month, "月", 40.dp) { v ->
+                month = v.filter { it.isDigit() }.take(2)
+                rebuild()
+            }
+            Spacer(Modifier.width(5.dp))
+            DateBox(day, "日", 40.dp) { v ->
+                day = v.filter { it.isDigit() }.take(2)
+                rebuild()
+            }
+        }
+        if (bad) {
+            Spacer(Modifier.height(3.dp))
+            Text("年月日填全且是真实日期才算数", fontSize = 9.sp, color = Pal.t3)
+        }
+    }
+}
+
+@Composable
+private fun DateBox(
+    value: String,
+    suffix: String,
+    width: Dp,
+    onValueChange: (String) -> Unit
+) {
+    Row(
+        Modifier
+            .width(width)
+            .height(34.dp)
+            .background(Pal.surface, RoundedCornerShape(8.dp))
+            .border(1.dp, if (value.isBlank()) Pal.line else Pal.ac.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
                 value = value,
-                onValueChange = onChange,
+                onValueChange = onValueChange,
                 singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                ),
                 textStyle = TextStyle(fontSize = 12.sp, color = Pal.t1),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) {
-                        Text(hint, fontSize = 10.sp, color = Pal.t3)
-                    }
-                    inner()
-                }
+                decorationBox = { inner -> inner() }
             )
         }
+        Text(suffix, fontSize = 10.sp, color = Pal.t3)
     }
 }

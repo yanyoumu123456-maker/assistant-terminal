@@ -86,7 +86,7 @@ fun BottomDock(
         val safeIndex = index.coerceIn(0, tabs.size - 1)
         val measuredCenter = centers[safeIndex]
         val targetX: Dp = if (measuredCenter != null) {
-            with(density) { (measuredCenter.toDp() - pillWidth / 2) }
+            INSET + with(density) { (measuredCenter.toDp() - pillWidth / 2) }
         } else {
             INSET + cell * safeIndex
         }
