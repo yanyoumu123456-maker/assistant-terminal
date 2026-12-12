@@ -31,8 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.assistantkit.data.LedgerCats
+import com.example.assistantkit.data.Ledger
 import com.example.assistantkit.data.LedgerEntry
-import com.example.assistantkit.data.Board
 import com.example.assistantkit.data.LocalData
 import java.util.Locale
 
@@ -40,13 +40,13 @@ private fun money(v: Double): String = String.format(Locale.US, "%.2f", v)
 
 @Composable
 fun LedgerScreen(
-    snap: Board,
+    ledger: Ledger,
     localEntries: List<LocalData.EntryRec> = emptyList(),
     onAddEntry: ((LocalData.EntryRec) -> Unit)? = null,
     onDeleteEntry: ((LocalData.EntryRec) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val l = snap.ledger
+    val l = ledger
 
     // 按大类汇总
     val cats = mutableListOf<Pair<String, Double>>()
@@ -354,7 +354,7 @@ private fun EntryRow(e: LedgerEntry, tint: Color, deletable: Boolean = false, on
                     Modifier
                         .size(22.dp)
                         .background(Pal.track, CircleShape)
-                        .clickable(onClick = onDelete),
+                        .pressable { onDelete() },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("×", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Pal.t2)

@@ -54,19 +54,27 @@ fun AssistantBar(
 
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    // 只保留最近 30 句，长时间挂着也不会越攒越多
     var log by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    // 传给模型的历史（role 到 content），只保留最近若干轮，条数上限在设置里
+    var history by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    val historyLimit = ModelStore.let { com.example.assistantkit.data.UiPrefs.historyLimit(context) }
+    fun pushLog(vararg items: Pair<String, String>) {
+        val next = log + items.toList()
+        log = if (next.size > 30) next.takeLast(30) else next
+    }
     var undo by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     fun send() {
         val text = input.trim()
         if (text.isEmpty() || busy) return
         if (key.isBlank()) {
-            log = log + ("提示" to "先去「设置」里填 DeepSeek 的 Key")
+            pushLog("提示" to "先去「设置」里填 DeepSeek 的 Key")
             return
         }
         busy = true
         input = ""
-        log = log + ("你" to text)
+        pushLog("你" to text)
         val week = schedule.weekOf(java.time.LocalDate.now())
         val day = java.time.LocalDate.now().dayOfWeek.value
         val todayLessons = schedule.dayTimeline(day, week)
@@ -87,7 +95,9 @@ fun AssistantBar(
             }
         }
         Thread {
-            when (val outcome = AssistantApi.ask(provider, model, key, text, extraContext = extra)) {
+            val cap = historyLimit.coerceIn(0, 20)
+            val past = if (cap == 0) emptyList() else history.takeLast(cap)
+            when (val outcome = AssistantApi.ask(provider, model, key, text, extraContext = extra, history = past)) {
                 is AssistantApi.Outcome.Ok -> {
                     val r = outcome.result
                     var next = localData
@@ -120,9 +130,14 @@ fun AssistantBar(
                         undo = (if (r.entries.isNotEmpty()) "entry" else "todo") to
                             if (r.entries.isNotEmpty()) r.entries.size else r.todos.size
                     }
-                    log = log + ("助手" to "【AI 生成】" + r.reply.ifBlank { "好的" }) + added.map { "已记" to it }
+                    val turn = listOf(
+                        "user" to text.take(200),
+                        "assistant" to r.reply.ifBlank { "好的" }.take(300)
+                    )
+                    history = (history + turn).takeLast(40)
+                    pushLog(*((listOf("助手" to ("【AI 生成】" + r.reply.ifBlank { "好的" })) + added.map { "已记" to it }).toTypedArray()))
                 }
-                is AssistantApi.Outcome.Err -> log = log + ("出错" to outcome.message)
+                is AssistantApi.Outcome.Err -> pushLog("出错" to outcome.message)
             }
             busy = false
         }.start()
@@ -136,7 +151,7 @@ fun AssistantBar(
         }
         LocalData.save(context, next)
         onLocalData(next)
-        log = log + ("已撤销" to "最后那条删掉了")
+        pushLog("已撤销" to "最后那条删掉了")
         undo = null
     }
 
@@ -148,11 +163,27 @@ fun AssistantBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("助手指令", fontSize = 13.sp, fontWeight = FontWeight.W800, color = Pal.t1)
-                Text(
-                    if (key.isBlank()) "未填 Key · 去设置" else ModelStore.masked(key) + " · " + model,
-                    fontSize = 10.sp,
-                    color = Pal.t3
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (key.isBlank()) "未填 Key · 去设置" else ModelStore.masked(key) + " · " + model,
+                        fontSize = 10.sp,
+                        color = Pal.t3
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "清除上下文",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Pal.acInk,
+                        modifier = Modifier
+                            .background(Pal.acSoft, RoundedCornerShape(7.dp))
+                            .pressable {
+                                history = emptyList()
+                                log = emptyList()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -199,7 +230,7 @@ fun AssistantBar(
                     color = Pal.surface,
                     modifier = Modifier
                         .background(if (busy) Pal.t3 else Pal.ac, RoundedCornerShape(10.dp))
-                        .clickable { if (!busy) send() }
+                        .pressable { if (!busy) send() }
                         .padding(horizontal = 14.dp, vertical = 11.dp)
                 )
             }
@@ -246,7 +277,7 @@ fun AssistantBar(
                     color = Pal.acInk,
                     modifier = Modifier
                         .background(Pal.acSoft, RoundedCornerShape(7.dp))
-                        .clickable { undoLast() }
+                        .pressable { undoLast() }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }

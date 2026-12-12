@@ -39,6 +39,19 @@ import com.example.assistantkit.data.WeatherOutcome
  * 没授权：先按内容数据里的 city 查，查不到就显示 board.json 里手填的天气，并给一个「授权定位」的入口。
  * 同一时间只有一个请求在跑，失败不重试、不弹窗、不打扰。
  */
+/** 进程内缓存：一小时内不重复请求，切页面不会每次都打网络。 */
+private object WeatherCache {
+    var at: Long = 0L
+    var outcome: WeatherOutcome? = null
+
+    fun fresh(): Boolean = System.currentTimeMillis() - at < 60 * 60 * 1000
+
+    fun remember(o: WeatherOutcome) {
+        at = System.currentTimeMillis()
+        outcome = o
+    }
+}
+
 @Composable
 fun WeatherLine(
     fallbackWeather: String,
@@ -54,7 +67,22 @@ fun WeatherLine(
     var failed by remember { mutableStateOf(false) }
     var errMsg by remember { mutableStateOf("") }
 
-    fun load() {
+    fun load(force: Boolean = false) {
+        if (!force && WeatherCache.fresh() && WeatherCache.outcome != null) {
+            val cached = WeatherCache.outcome!!
+            when (cached) {
+                is WeatherOutcome.Ok -> {
+                    info = cached.info
+                    failed = false
+                }
+                is WeatherOutcome.Fail -> {
+                    failed = true
+                    errMsg = cached.message
+                }
+            }
+            busy = false
+            return
+        }
         busy = true
         errMsg = ""
         Locator.current(context) { latLon ->
@@ -64,6 +92,7 @@ fun WeatherLine(
                 } else {
                     WeatherApi.fetchByCity(city)
                 }
+                WeatherCache.remember(outcome)
                 when (outcome) {
                     is WeatherOutcome.Ok -> {
                         info = outcome.info
@@ -88,7 +117,7 @@ fun WeatherLine(
 
     LaunchedEffect(refreshKey) {
         if (Locator.hasPermission(context)) {
-            load()
+            load(force = refreshKey > 0)
         } else if (!asked) {
             asked = true
             launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -136,7 +165,7 @@ fun WeatherLine(
                     .padding(start = 8.dp)
                     .background(Pal.acSoft, RoundedCornerShape(7.dp))
                     .clickable {
-                        if (Locator.hasPermission(context)) load()
+                        if (Locator.hasPermission(context)) load(force = true)
                         else launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                     .padding(horizontal = 8.dp, vertical = 3.dp)

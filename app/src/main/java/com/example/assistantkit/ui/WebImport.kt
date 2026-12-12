@@ -55,6 +55,15 @@ fun WebImportDialog(
     onLessons: (List<Lesson>, String) -> Unit
 ) {
     var web by remember { mutableStateOf<WebView?>(null) }
+
+    fun closeAll() {
+        runCatching {
+            web?.stopLoading()
+            web?.destroy()
+        }
+        web = null
+        onClose()
+    }
     var status by remember { mutableStateOf("登录后点下面的按钮读取课表") }
     var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var raw by remember { mutableStateOf("") }
@@ -76,9 +85,9 @@ fun WebImportDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    NoScrimDialog(
+        onDismissRequest = { closeAll() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Column(
             modifier = Modifier
@@ -102,13 +111,32 @@ fun WebImportDialog(
                     )
                 }
                 Text(
+                    "退出登录",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Pal.t2,
+                    modifier = Modifier
+                        .background(Pal.track, RoundedCornerShape(8.dp))
+                        .pressable {
+                            runCatching {
+                                android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                                android.webkit.CookieManager.getInstance().flush()
+                                android.webkit.WebStorage.getInstance().deleteAllData()
+                            }
+                            status = "已清除登录状态，重新登录一次即可"
+                            web?.reload()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
                     "关闭",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Pal.t2,
                     modifier = Modifier
                         .background(Pal.surface, RoundedCornerShape(8.dp))
-                        .clickable { onClose() }
+                        .pressable { closeAll() }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
@@ -165,7 +193,7 @@ fun WebImportDialog(
                         color = Pal.acInk,
                         modifier = Modifier
                             .background(Pal.acSoft, RoundedCornerShape(9.dp))
-                            .clickable { read() }
+                            .pressable { read() }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                     Spacer(Modifier.padding(horizontal = 5.dp))
@@ -177,7 +205,7 @@ fun WebImportDialog(
                             color = Pal.surface,
                             modifier = Modifier
                                 .background(if (termValid) Pal.ac else Pal.t3, RoundedCornerShape(9.dp))
-                                .clickable {
+                                .pressable {
                                     if (termValid) {
                                         onLessons(lessons, normalizeDate(termStart) ?: "")
                                     }
@@ -212,7 +240,7 @@ fun WebImportDialog(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Pal.t3,
-                        modifier = Modifier.clickable { showRaw = !showRaw }
+                        modifier = Modifier.pressable { showRaw = !showRaw }
                     )
                     if (showRaw) {
                         Column(Modifier.height(120.dp).verticalScroll(rememberScrollState())) {

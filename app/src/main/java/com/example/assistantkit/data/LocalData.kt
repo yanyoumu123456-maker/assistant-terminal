@@ -120,6 +120,14 @@ object LocalData {
     }
 
     fun save(context: Context, data: Data) {
+        // 写盘放后台单线程：主线程做文件 IO 会让列表补位动画掉帧
+        val json = buildJson(data).toString()
+        val file = java.io.File(context.filesDir, FILE)
+        SAver.submit { runCatching { file.writeText(json) } }
+    }
+
+    private fun buildJson(data: Data): org.json.JSONObject {
+
         val todos = JSONArray()
         data.todos.forEach {
             todos.put(JSONObject().put("title", it.title).put("sub", it.sub).put("daysLeft", it.daysLeft))
@@ -145,7 +153,14 @@ object LocalData {
             .put("done", done)
             .put("entries", entries)
             .put("baseOpening", data.baseOpening)
-        File(context.filesDir, FILE).writeText(root.toString())
+        return root
+    }
+
+    private object SAver {
+        private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        fun submit(task: () -> Unit) {
+            executor.execute(task)
+        }
     }
 
     fun currentMonth(): String = YearMonth.now().toString()
@@ -175,19 +190,24 @@ object LocalData {
     fun closingFor(data: Data, month: String): Double =
         openingFor(data, month) + incomeIn(data, month) - expenseIn(data, month)
 
-    /** 把本地数据叠到 board 上：台账并入待办，账本用当月数据重建。 */
-    fun applyTo(board: Board, data: Data): Board {
-        val extraGroup = if (data.todos.isEmpty()) {
-            emptyList()
-        } else {
-            listOf(
-                TodoGroup(
-                    "助手指令",
-                    data.todos.map { Todo(it.title, it.sub, it.daysLeft, 0xFF0072B2) }
-                )
-            )
-        }
+    /** 本地待办在界面上的颜色，与 assets 里的静态待办区分开。 */
+    private const val LOCAL_TODO_COLOR = 0xFF0072B2
 
+    /**
+     * 台账页要的那份待办：assets 里的静态待办加本地待办。
+     * 只读 data.todos，记一笔账不会让它变，于是台账页不必跟着重组。
+     */
+    fun mergedTodos(board: Board, data: Data): List<Todo> {
+        if (data.todos.isEmpty()) return board.todos
+        val extra = data.todos.map { Todo(it.title, it.sub, it.daysLeft, LOCAL_TODO_COLOR) }
+        return board.todos + extra
+    }
+
+    /**
+     * 账本页要的当月账本：只读本地流水与期初。
+     * 删一条台账不会让它变，账本页因此不动。
+     */
+    fun ledgerOf(data: Data): Ledger {
         val month = currentMonth()
         val opening = openingFor(data, month)
         val expense = expenseIn(data, month)
@@ -203,7 +223,7 @@ object LocalData {
             )
         }
 
-        val ledger = Ledger(
+        return Ledger(
             month = monthLabel(month),
             balance = opening + income - expense,
             expense = expense,
@@ -211,13 +231,13 @@ object LocalData {
             opening = opening,
             days = days
         )
-
-        return board.copy(
-            todos = board.todos + extraGroup.flatMap { g -> g.items },
-            todoGroups = board.todoGroups + extraGroup,
-            ledger = ledger
-        )
     }
+
+    /** 把本地数据叠到 board 上：台账并入待办，账本用当月数据重建。保留给需要整份快照的地方。 */
+    fun applyTo(board: Board, data: Data): Board = board.copy(
+        todos = mergedTodos(board, data),
+        ledger = ledgerOf(data)
+    )
 
     fun monthLabel(month: String): String {
         val parts = month.split("-")

@@ -32,15 +32,12 @@ data class WeatherInfo(
     val tempMax: Double = Double.NaN,
     val tempMin: Double = Double.NaN
 ) {
+    /** 只给天气现象和今日最低–最高，当前温度不显示。 */
     fun line(): String {
-        val t = if (temperature.isFinite()) {
-            val rounded = Math.round(temperature * 10.0) / 10.0
-            rounded.toString().removeSuffix(".0") + "°"
-        } else ""
         val range = if (tempMax.isFinite() && tempMin.isFinite()) {
             fmt(tempMin) + "–" + fmt(tempMax)
         } else ""
-        return listOf(weather, t, range).filter { it.isNotBlank() }.joinToString(" ")
+        return listOf(weather, range).filter { it.isNotBlank() }.joinToString(" ")
     }
 
     private fun fmt(v: Double): String {
@@ -66,12 +63,24 @@ object WeatherApi {
         val reasons = mutableListOf<String>()
 
         openMeteo(lat, lon).fold(
-            onSuccess = { return WeatherOutcome.Ok(it) },
-            onFailure = { reasons.add("Open-Meteo：" + (it.message ?: "失败")) }
+            onSuccess = {
+                AppLog.d("weather", "Open-Meteo 成功 " + it.line())
+                return WeatherOutcome.Ok(it)
+            },
+            onFailure = {
+                AppLog.d("weather", "Open-Meteo 失败：" + (it.message ?: "unknown"))
+                reasons.add("Open-Meteo：" + (it.message ?: "失败"))
+            }
         )
         uapis(lat, lon).fold(
-            onSuccess = { return WeatherOutcome.Ok(it) },
-            onFailure = { reasons.add("uapis：" + (it.message ?: "失败")) }
+            onSuccess = {
+                AppLog.d("weather", "uapis 成功 " + it.line())
+                return WeatherOutcome.Ok(it)
+            },
+            onFailure = {
+                AppLog.d("weather", "uapis 失败：" + (it.message ?: "unknown"))
+                reasons.add("uapis：" + (it.message ?: "失败"))
+            }
         )
 
         return WeatherOutcome.Fail(reasons.joinToString("；"))

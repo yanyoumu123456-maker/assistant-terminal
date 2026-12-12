@@ -50,6 +50,7 @@ object AssistantApi {
             {"reply":"给用户看的一句话，简短","todos":[{"title":"事项","sub":"补充说明","daysLeft":3}],"entries":[{"amount":12.5,"item":"午饭","cat":"吃饭","sub":"备注"}]}
             规则：
             - 今天是 $dateText，用户说「明天」「下周三」这类相对日期时，换算成距今天的天数写进 daysLeft，不要写日期字符串。
+            - 用户没有说时间限制的，就不要给 daysLeft 这个字段，它会当作「无限制」，不要硬填 0。
             - 金额只认用户说过的数字，不要自己编。分类只能从这些里选一个：${LedgerCats.forPrompt()}，不在这几类就填「其他」。
             - 只是聊天或者问问题，就把 todos 和 entries 都留空，回答写在 reply 里。
             - 不确定就不要写动作，宁可问回去。
@@ -67,7 +68,8 @@ object AssistantApi {
         key: String,
         userText: String,
         today: LocalDate = LocalDate.now(),
-        extraContext: String = ""
+        extraContext: String = "",
+        history: List<Pair<String, String>> = emptyList()
     ): Outcome {
         if (key.isBlank()) return Outcome.Err("还没填 API Key")
         if (userText.isBlank()) return Outcome.Err("说一句话再发")
@@ -82,6 +84,11 @@ object AssistantApi {
                 "messages",
                 JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt(today, extraContext)))
+                    history.forEach { (role, content) ->
+                        if (content.isNotBlank()) {
+                            put(JSONObject().put("role", role).put("content", content))
+                        }
+                    }
                     put(JSONObject().put("role", "user").put("content", userText))
                 }
             )
@@ -102,6 +109,7 @@ object AssistantApi {
             val code = conn.responseCode
             if (code !in 200..299) {
                 val errText = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                AppLog.d("assistant", "HTTP " + code + "：" + errText.take(120))
                 return Outcome.Err(explain(code, errText))
             }
 
@@ -150,7 +158,7 @@ object AssistantApi {
                     LocalData.TodoRec(
                         title = title,
                         sub = o.optString("sub").trim(),
-                        daysLeft = o.optInt("daysLeft", 0).coerceAtLeast(0)
+                        daysLeft = o.optInt("daysLeft", 999).let { if (it <= 0 && !o.has("daysLeft")) 999 else maxOf(it, 0) }
                     )
                 )
             }

@@ -48,6 +48,7 @@ import com.example.assistantkit.ui.Pal
 import com.example.assistantkit.ui.SettingsScreen
 import com.example.assistantkit.ui.TimetableScreen
 import com.example.assistantkit.ui.TodayScreen
+import com.example.assistantkit.ui.TodayStatics
 import com.example.assistantkit.ui.TodoScreen
 
 /**
@@ -88,7 +89,7 @@ private fun screens(onlyTimetable: Boolean, hideMap: Boolean): List<Screen> = bu
 }
 
 /** 切换时长：一个页面滑进、一个页面滑出，同时进行。 */
-private const val SWITCH_MS = 630
+private const val SWITCH_MS = 1500
 
 @Composable
 private fun BoardApp(board: Board) {
@@ -105,7 +106,11 @@ private fun BoardApp(board: Board) {
 
     var schedule by remember { mutableStateOf(ScheduleStore.load(context, board)) }
     var local by remember { mutableStateOf(LocalData.load(context)) }
-    val view = remember(board, local) { LocalData.applyTo(board, local) }
+    // 三份视图各摘各的：台账只认本地待办，账本只认本地流水，今天页的静态部分只认 assets。
+    // 拆开以后删一条台账只让 todos 换新实例，账本与今天页的参数原样不变，Compose 会跳过它们。
+    val todos = remember(board, local.todos) { LocalData.mergedTodos(board, local) }
+    val ledger = remember(local.entries, local.baseOpening) { LocalData.ledgerOf(local) }
+    val todayStatics = remember(board) { TodayStatics.of(board) }
     var mapRoom by remember { mutableStateOf<String?>(null) }
     var showNotice by remember { mutableStateOf(!UiPrefs.noticeAccepted(context)) }
 
@@ -133,7 +138,8 @@ private fun BoardApp(board: Board) {
         ) { i ->
             when (list.getOrNull(i)?.id) {
                 "today" -> TodayScreen(
-                    view,
+                    todayStatics,
+                    todos,
                     schedule,
                     localData = local,
                     assistantOn = assistantOn,
@@ -146,15 +152,15 @@ private fun BoardApp(board: Board) {
                     onOpenMap = { openMap(it) }
                 )
                 "timetable" -> TimetableScreen(
-                    view,
+                    board,
                     schedule,
                     onOpenMap = { openMap(it) },
                     onScheduleChange = { schedule = it }
                 )
                 "todo" -> TodoScreen(
-                    view,
+                    todos,
                     localTodos = local.todos,
-                    onAddTodo = if (assistantOn) null else ({ rec ->
+                    onAddTodo = ({ rec ->
                         val next = local.plusTodos(listOf(rec))
                         LocalData.save(context, next)
                         local = next
@@ -171,9 +177,9 @@ private fun BoardApp(board: Board) {
                     }
                 )
                 "ledger" -> LedgerScreen(
-                    view,
+                    ledger,
                     localEntries = local.entries,
-                    onAddEntry = if (assistantOn) null else ({ rec ->
+                    onAddEntry = ({ rec ->
                         val next = local.plusEntries(listOf(rec))
                         LocalData.save(context, next)
                         local = next
@@ -184,7 +190,7 @@ private fun BoardApp(board: Board) {
                         local = next
                     }
                 )
-                "map" -> MapScreen(view, focusRoom = mapRoom)
+                "map" -> MapScreen(board, focusRoom = mapRoom)
                 "settings" -> SettingsScreen(
                     onOnlyChange = { only = it },
                     onAssistantChange = { assistantOn = it },
@@ -192,8 +198,12 @@ private fun BoardApp(board: Board) {
                     onHideMapChange = { hideMap = it },
                     onClearData = {
                         LocalData.save(context, LocalData.Data())
-                        context.deleteFile("imported_schedule.json")
+                        ScheduleStore.clear(context)
+                        runCatching { UiPrefs.mapImageFile(context).delete() }
                         local = LocalData.Data()
+                        schedule = ScheduleStore.load(context, board)
+                    },
+                    onSchoolChange = {
                         schedule = ScheduleStore.load(context, board)
                     },
                     localData = local,

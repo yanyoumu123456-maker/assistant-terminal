@@ -27,3 +27,6 @@ captures/
 # 系统垃圾
 .DS_Store
 Thumbs.db
+
+# 运行时日志（只在手机上生成，不进仓库）
+assistant-log.txt

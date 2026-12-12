@@ -24,8 +24,7 @@ object Providers {
         label = "DeepSeek",
         baseUrl = "https://api.deepseek.com",
         models = listOf(
-            ModelInfo("deepseek-flash", "deepseek-flash", "快、便宜，适合解析指令"),
-            ModelInfo("deepseek-v4-pro", "deepseek-v4-pro", "更强，也贵一些")
+            ModelInfo("deepseek-flash", "deepseek-flash", "快、便宜，适合解析指令")
         ),
         defaultModel = "deepseek-flash"
     )

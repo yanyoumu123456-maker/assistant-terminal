@@ -1,21 +1,20 @@
 package com.example.assistantkit.data
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /**
  * 界面与适配开关，只存本机。
  *
- *  school        适配对象：swupl（西政，带了预设）或 custom（其他学校，自己填）
- *  assistantOn   助手指令开关，关掉后台账/账本改成手动录入
- *  onlyTimetable 仅课表模式（只留首页和课表）
- *  jwUrl         custom 模式下的教务入口地址
- *  periods       custom 模式下的作息表（自定义节次）
- *  hideMap       隐藏地图页
- *  mapImage      自己导入的底图（存在 App 私有目录）
+ * 隔离规则：西政（swupl）与「其他学校」（custom）是两套互不相干的档位。
+ * 教务地址、作息参数、地图底图、导入的课表都按档分开存，切换档位只看到自己那份。
+ * 台账与账本不分档——它们跟人走，与学校无关。
  */
 object UiPrefs {
+
+    const val SWUPL = "swupl"
+    const val CUSTOM = "custom"
 
     private const val PREFS = "assistant_ui"
 
@@ -40,19 +39,26 @@ object UiPrefs {
         prefs(context).edit().putBoolean("onlyTimetable", value).apply()
     }
 
-    fun school(context: Context): String = prefs(context).getString("school", "swupl") ?: "swupl"
+    /** 助手指令带多少条历史；0 表示不带上下文。 */
+    fun historyLimit(context: Context): Int = prefs(context).getInt("historyLimit", 20)
 
-    fun setSchool(context: Context, value: String) {
-        prefs(context).edit().putString("school", value).apply()
+    fun setHistoryLimit(context: Context, value: Int) {
+        prefs(context).edit().putInt("historyLimit", value.coerceIn(0, 20)).apply()
     }
 
-    fun isCustom(context: Context): Boolean = school(context) == "custom"
+    /** 自定义问候：黑色那行与蓝色那行分开存，空着就用按时间的默认。 */
+    fun greetingMain(context: Context): String =
+        prefs(context).getString("greetingMain", "") ?: ""
 
-    fun jwUrl(context: Context): String =
-        prefs(context).getString("jwUrl", "") ?: ""
+    fun setGreetingMain(context: Context, value: String) {
+        prefs(context).edit().putString("greetingMain", value.take(8)).apply()
+    }
 
-    fun setJwUrl(context: Context, value: String) {
-        prefs(context).edit().putString("jwUrl", value.trim()).apply()
+    fun greetingAccent(context: Context): String =
+        prefs(context).getString("greetingAccent", "") ?: ""
+
+    fun setGreetingAccent(context: Context, value: String) {
+        prefs(context).edit().putString("greetingAccent", value.take(16)).apply()
     }
 
     fun hideMap(context: Context): Boolean = prefs(context).getBoolean("hideMap", false)
@@ -61,10 +67,39 @@ object UiPrefs {
         prefs(context).edit().putBoolean("hideMap", value).apply()
     }
 
-    fun mapImage(context: Context): String = prefs(context).getString("mapImage", "") ?: ""
+    fun school(context: Context): String = prefs(context).getString("school", SWUPL) ?: SWUPL
 
-    fun setMapImage(context: Context, value: String) {
-        prefs(context).edit().putString("mapImage", value).apply()
+    fun setSchool(context: Context, value: String) {
+        prefs(context).edit().putString("school", value).apply()
+        AppLog.d("school", "切换到 " + value)
+    }
+
+    fun isCustom(context: Context): Boolean = school(context) == CUSTOM
+
+    /** 当前档位下该用哪个教务地址；西政档固定内置，不受其他档影响。 */
+    fun jwUrl(context: Context): String {
+        if (!isCustom(context)) return Jwxt.SWUPL_LOGIN
+        return prefs(context).getString("jwUrl_custom", "") ?: ""
+    }
+
+    fun setJwUrl(context: Context, value: String) {
+        prefs(context).edit().putString("jwUrl_custom", value.trim()).apply()
+    }
+
+    /** 地图底图：每档一份文件。 */
+    fun mapImage(context: Context): String {
+        val f = File(context.filesDir, "map_" + school(context) + ".jpg")
+        migrateLegacyMap(context, f)
+        return if (f.exists()) f.absolutePath else ""
+    }
+
+    fun mapImageFile(context: Context): File = File(context.filesDir, "map_" + school(context) + ".jpg")
+
+    private fun migrateLegacyMap(context: Context, target: File) {
+        val legacy = File(context.filesDir, "map_custom.jpg")
+        if (!target.exists() && legacy.exists()) {
+            runCatching { legacy.copyTo(target, overwrite = false) }
+        }
     }
 
     /** 自定义节次的生成参数：起始时间、每节分钟、课间分钟、总节数。 */
@@ -95,7 +130,7 @@ object UiPrefs {
     }
 
     fun periodPlan(context: Context): PeriodPlan {
-        val raw = prefs(context).getString("periodPlan", "") ?: ""
+        val raw = prefs(context).getString("periodPlan_custom", "") ?: ""
         if (raw.isBlank()) return PeriodPlan()
         return runCatching {
             val o = JSONObject(raw)
@@ -114,16 +149,10 @@ object UiPrefs {
             .put("lessonMinutes", plan.lessonMinutes)
             .put("breakMinutes", plan.breakMinutes)
             .put("count", plan.count)
-        prefs(context).edit().putString("periodPlan", o.toString()).apply()
+        prefs(context).edit().putString("periodPlan_custom", o.toString()).apply()
     }
 
-    /** custom 模式且有自定义作息时返回它，否则返回 null（走数据里的 periods）。 */
+    /** 只有「其他学校」档才用自定义作息；西政档用数据里内置的那份。 */
     fun customPeriods(context: Context): List<Period>? =
         if (isCustom(context)) periodPlan(context).build() else null
-
-    fun jsonOfPeriods(periods: List<Period>): String {
-        val arr = JSONArray()
-        periods.forEach { arr.put(JSONObject().put("index", it.index).put("start", it.start).put("end", it.end)) }
-        return arr.toString()
-    }
 }

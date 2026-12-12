@@ -40,7 +40,7 @@ fun NoticeDialog(
     onAccept: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(
+    NoScrimDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = true)
     ) {

@@ -25,8 +25,13 @@ data class Lesson(
     val s2: Int,
     val weeks: Set<Int>,
     val teacher: String,
-    val room: String
-)
+    val room: String,
+    /** 教务给的周次原文，详情里并排显示，方便对账。 */
+    val raw: String = ""
+) {
+    /** 周次没解析出来时不再默认「每周都有」，而是标记成未知。 */
+    val weeksUnknown: Boolean get() = weeks.isEmpty()
+}
 
 data class Schedule(
     val termStart: String,
@@ -81,6 +86,36 @@ data class Timed(val lesson: Lesson, val start: String, val end: String)
 enum class SessionState { NOW, NEXT, LATER, DONE }
 
 data class Session(val timed: Timed, val state: SessionState)
+
+object WeeksText {
+
+    /** 把教务那种「7-9周(单)，8-12周」展开成周次集合。括号、顿号、逗号、第字都吃。 */
+    fun parse(raw: String): Set<Int> {
+        if (raw.isBlank()) return emptySet()
+        var t = raw
+        t = t.replace("（", "(").replace("）", ")")
+        t = t.replace("，", ",").replace("、", ",").replace("；", ",").replace(";", ",")
+        t = t.replace("周", "").replace("第", "").replace(" ", "")
+        val out = sortedSetOf<Int>()
+        t.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { seg ->
+            if (seg.contains("节")) return@forEach
+            val odd = seg.contains("单")
+            val even = seg.contains("双")
+            val body = seg.replace("(", "").replace(")", "").replace("单", "").replace("双", "")
+            val nums = Regex("[0-9]+").findAll(body).map { it.value.toInt() }.toList()
+            if (nums.size >= 2) {
+                val a = minOf(nums[0], nums[1])
+                val b = maxOf(nums[0], nums[1])
+                for (w in a..b) {
+                    if ((!odd || w % 2 == 1) && (!even || w % 2 == 0)) out.add(w)
+                }
+            } else if (nums.size == 1) {
+                out.add(nums[0])
+            }
+        }
+        return out
+    }
+}
 
 object ScheduleCsv {
 
@@ -180,10 +215,22 @@ object ScheduleCsv {
 
 object ScheduleStore {
 
-    private const val FILE = "imported_schedule.json"
+    /** 每档一个文件：西政与其他学校互不覆盖。 */
+    private fun fileName(context: Context): String =
+        "imported_schedule_" + UiPrefs.school(context) + ".json"
+
+    private fun file(context: Context): java.io.File {
+        val scoped = java.io.File(context.filesDir, fileName(context))
+        val legacy = java.io.File(context.filesDir, "imported_schedule.json")
+        // 旧版本只有一份文件，升级时归到当前档位，避免更新后课表凭空消失
+        if (!scoped.exists() && legacy.exists()) {
+            runCatching { legacy.copyTo(scoped, overwrite = false) }
+        }
+        return scoped
+    }
 
     fun load(context: Context, board: Board): Schedule {
-        val file = java.io.File(context.filesDir, FILE)
+        val file = file(context)
         val periods = UiPrefs.customPeriods(context)
             ?: if (board.periods.isNotEmpty()) board.periods else Schedule.DEFAULT_PERIODS
         val termStart = board.termStart
@@ -206,7 +253,8 @@ object ScheduleStore {
                         s2 = o.optInt("s2", 1),
                         weeks = weeks,
                         teacher = o.optString("teacher", "—"),
-                        room = o.optString("room", "—")
+                        room = o.optString("room", "—"),
+                        raw = o.optString("raw", "")
                     )
                 )
             }
@@ -230,6 +278,7 @@ object ScheduleStore {
             o.put("s2", l.s2)
             o.put("teacher", l.teacher)
             o.put("room", l.room)
+            o.put("raw", l.raw)
             val wa = JSONArray()
             l.weeks.sorted().forEach { wa.put(it) }
             o.put("weeks", wa)
@@ -238,11 +287,11 @@ object ScheduleStore {
         val root = JSONObject()
         root.put("termStart", schedule.termStart)
         root.put("lessons", arr)
-        java.io.File(context.filesDir, FILE).writeText(root.toString())
+        file(context).writeText(root.toString())
     }
 
     fun clear(context: Context) {
-        val file = java.io.File(context.filesDir, FILE)
+        val file = file(context)
         if (file.exists()) file.delete()
     }
 }

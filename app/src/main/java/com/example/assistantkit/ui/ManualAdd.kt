@@ -46,7 +46,7 @@ fun ManualAddCard(
             .fillMaxWidth()
             .background(Pal.bg, RoundedCornerShape(13.dp))
             .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
-            .clickable { open = true }
+            .pressable { open = true }
             .padding(vertical = 13.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -55,7 +55,7 @@ fun ManualAddCard(
 
     if (open) {
         var values by remember { mutableStateOf(fields.map { "" }) }
-        Dialog(onDismissRequest = { open = false }) {
+        NoScrimDialog(onDismissRequest = { open = false }) {
             Column(
                 Modifier
                     .background(Pal.surface, RoundedCornerShape(16.dp))
@@ -98,7 +98,7 @@ fun ManualAddCard(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Pal.t2,
-                        modifier = Modifier.clickable { open = false }.padding(8.dp)
+                        modifier = Modifier.pressable { open = false }.padding(8.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -108,7 +108,7 @@ fun ManualAddCard(
                         color = Pal.surface,
                         modifier = Modifier
                             .background(Pal.ac, RoundedCornerShape(9.dp))
-                            .clickable {
+                            .pressable {
                                 onConfirm(values)
                                 open = false
                             }

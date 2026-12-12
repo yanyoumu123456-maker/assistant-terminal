@@ -136,6 +136,7 @@ fun fetchJs(xnm: String, xqm: String): String = """
         runCatching { collect(JSONTokener(json).nextValue(), objects) }
 
         val rows = objects.filter { it.has("kcmc") || it.has("kcbm") }
+        AppLog.d("jwxt", "返回里课程对象 " + rows.size + " 条")
         if (rows.isEmpty()) {
             return ParseResult(emptyList(), raw, "返回里没找到课程字段，可能是未选学期或接口变了")
         }
@@ -146,10 +147,8 @@ fun fetchJs(xnm: String, xqm: String): String = """
             val jc = o.optString("jc").ifBlank { o.optString("jcs") }
             val span = parseSpan(jc)
             if (name.isBlank() || day == null || span == null) return@mapNotNull null
-            val weeks = ScheduleCsv.parseWeeks(
-                o.optString("zcd").replace("周", "").replace("(", "").replace(")", "")
-                    .replace("（", "").replace("）", "")
-            )
+            val rawZcd = o.optString("zcd").ifBlank { o.optString("zcmc") }
+            val weeks = WeeksText.parse(rawZcd)
             Lesson(
                 name = name,
                 day = day.coerceIn(1, 7),
@@ -157,10 +156,16 @@ fun fetchJs(xnm: String, xqm: String): String = """
                 s2 = span.second,
                 weeks = weeks,
                 teacher = o.optString("xm").ifBlank { o.optString("jsxm") }.trim().ifBlank { "—" },
-                room = o.optString("cdmc").trim().ifBlank { "—" }
+                room = o.optString("cdmc").trim().ifBlank { "—" },
+                raw = rawZcd.trim()
             )
         }.distinctBy { it.name + "/" + it.day + "/" + it.s1 + "/" + it.s2 }
 
+        AppLog.d(
+            "jwxt",
+            "解析出 " + lessons.size + " 条；周次未识别 " + lessons.count { it.weeksUnknown } +
+                " 条；节次范围 " + (lessons.minOfOrNull { it.s1 } ?: 0) + "-" + (lessons.maxOfOrNull { it.s2 } ?: 0)
+        )
         val note = when {
             lessons.isEmpty() -> "有课程字段但没解析出来，把下面的原文发我"
             else -> "识别到 " + lessons.size + " 条课程记录"
@@ -169,7 +174,8 @@ fun fetchJs(xnm: String, xqm: String): String = """
     }
 
     private fun parseSpan(jc: String): Pair<Int, Int>? {
-        val nums = Regex("\\d+").findAll(jc).map { it.value.toInt() }.toList()
+        val cleaned = jc.replace("第", "").replace("节", "").replace(" ", "")
+        val nums = Regex("[0-9]+").findAll(cleaned).map { it.value.toInt() }.toList()
         if (nums.isEmpty()) return null
         return if (nums.size >= 2) {
             val a = minOf(nums[0], nums[1]); val b = maxOf(nums[0], nums[1])

@@ -36,6 +36,19 @@ import com.example.assistantkit.data.UiPrefs
  * 地图页只有一张图：底图由使用者在「设置 → 地图」里从相册导入。
  * 不再画标注点，也不再做教室号检索——那些点对不上自己的图，反而是噪音。
  */
+/** 按目标宽度降采样解码，避免一张四千万像素的原图直接把内存撑爆。 */
+private fun decodeScaled(path: String, targetWidth: Int): android.graphics.Bitmap? = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > targetWidth) sample *= 2
+    val opts = android.graphics.BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+    }
+    android.graphics.BitmapFactory.decodeFile(path, opts)
+}.getOrNull()
+
 @Composable
 fun MapScreen(
     board: Board,
@@ -51,9 +64,7 @@ fun MapScreen(
         if (path.isNotBlank() && f.exists()) f else null
     }
     val bitmap = remember(customFile) {
-        customFile?.let { f ->
-            runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
-        }
+        customFile?.let { f -> decodeScaled(f.absolutePath, 2000) }
     }
 
     Column(

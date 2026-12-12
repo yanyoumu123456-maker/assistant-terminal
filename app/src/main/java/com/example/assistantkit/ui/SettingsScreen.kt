@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,7 @@ fun SettingsScreen(
     onShowNotice: () -> Unit = {},
     onHideMapChange: (Boolean) -> Unit = {},
     onClearData: () -> Unit = {},
+    onSchoolChange: () -> Unit = {},
     localData: LocalData.Data = LocalData.Data(),
     onLocalData: (LocalData.Data) -> Unit = {},
     modifier: Modifier = Modifier
@@ -65,22 +67,27 @@ fun SettingsScreen(
     var plan by remember { mutableStateOf(UiPrefs.periodPlan(context)) }
     var hideMap by remember { mutableStateOf(UiPrefs.hideMap(context)) }
     var mapMsg by remember { mutableStateOf("") }
+    var historyLimit by remember { mutableStateOf(UiPrefs.historyLimit(context)) }
+    var greetMain by remember { mutableStateOf(UiPrefs.greetingMain(context)) }
+    var greetAccent by remember { mutableStateOf(UiPrefs.greetingAccent(context)) }
     val mapPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val f = java.io.File(context.filesDir, "map_custom.jpg")
+            val f = com.example.assistantkit.data.UiPrefs.mapImageFile(context)
             runCatching {
                 context.contentResolver.openInputStream(uri)!!.use { input ->
                     f.outputStream().use { out -> input.copyTo(out) }
                 }
-                UiPrefs.setMapImage(context, f.absolutePath)
             }.onSuccess { mapMsg = "底图已导入，去地图页看看" }
                 .onFailure { mapMsg = "导入失败：" + (it.message ?: "") }
         }
     }
     var showDev by remember { mutableStateOf(false) }
     var showClear by remember { mutableStateOf(false) }
+    var showLog by remember { mutableStateOf(false) }
+    var logText by remember { mutableStateOf("") }
+    var logMsg by remember { mutableStateOf("") }
     var showDone by remember { mutableStateOf(false) }
     var showMonths by remember { mutableStateOf(false) }
 
@@ -98,7 +105,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text("界面", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(10.dp))
@@ -128,17 +135,20 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text("学校适配", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(10.dp))
                 OptionRow(
                     title = "西南政法大学",
-                    desc = "教务地址、作息、校园图都内置好了",
+                    desc = "教务地址、作息都已内置好",
                     selected = !custom,
                     onClick = {
                         custom = false
                         UiPrefs.setSchool(context, "swupl")
+                        jwUrl = UiPrefs.jwUrl(context)
+                        plan = UiPrefs.periodPlan(context)
+                        onSchoolChange()
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -149,6 +159,9 @@ fun SettingsScreen(
                     onClick = {
                         custom = true
                         UiPrefs.setSchool(context, "custom")
+                        jwUrl = UiPrefs.jwUrl(context)
+                        plan = UiPrefs.periodPlan(context)
+                        onSchoolChange()
                     }
                 )
 
@@ -211,7 +224,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text("地图", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(4.dp))
@@ -235,7 +248,31 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
+            Column(Modifier.padding(16.dp)) {
+                Text("首页问候语", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
+                Spacer(Modifier.height(4.dp))
+                Text("两行分开设：上面黑色一行最多 8 字，下面蓝色一行最多 16 字；留空就按时间自动问候", fontSize = 10.sp, color = Pal.t3)
+                Spacer(Modifier.height(10.dp))
+                Text("黑色那行", fontSize = 10.sp, color = Pal.t3)
+                Spacer(Modifier.height(4.dp))
+                GreetField(greetMain, "早上好，", 8) { v ->
+                    greetMain = v
+                    UiPrefs.setGreetingMain(context, v)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("蓝色那行", fontSize = 10.sp, color = Pal.acInk)
+                Spacer(Modifier.height(4.dp))
+                GreetField(greetAccent, "祝您生活愉快", 16) { v ->
+                    greetAccent = v
+                    UiPrefs.setGreetingAccent(context, v)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text("助手指令", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(4.dp))
@@ -244,6 +281,17 @@ fun SettingsScreen(
                     fontSize = 11.sp,
                     color = Pal.t3
                 )
+                Spacer(Modifier.height(10.dp))
+                Text("带几条上下文", fontSize = 10.sp, color = Pal.t3)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 5, 10, 20).forEach { n ->
+                        ToggleChip(if (n == 0) "不带" else n.toString(), historyLimit == n) {
+                            historyLimit = n
+                            UiPrefs.setHistoryLimit(context, n)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
                 Row {
                     ToggleChip("开着", assistant) {
@@ -263,7 +311,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text(provider.label + " 接口", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(4.dp))
@@ -311,7 +359,7 @@ fun SettingsScreen(
                         color = Pal.surface,
                         modifier = Modifier
                             .background(Pal.ac, RoundedCornerShape(8.dp))
-                            .clickable {
+                            .pressable {
                                 key = keyDraft.trim()
                                 ModelStore.setKey(context, provider.id, key)
                             }
@@ -336,7 +384,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        GlassCard(radius = 16.dp, elevation = 10.dp) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), radius = 16.dp, elevation = 10.dp) {
             Column(Modifier.padding(16.dp)) {
                 Text("档案", fontSize = 12.sp, fontWeight = FontWeight.W800, color = Pal.t2)
                 Spacer(Modifier.height(8.dp))
@@ -350,6 +398,16 @@ fun SettingsScreen(
                     title = "往期账本",
                     value = LocalData.months(localData).size.toString() + " 个月",
                     onClick = { showMonths = true }
+                )
+                Spacer(Modifier.height(8.dp))
+                EntryRow(
+                    title = "日志",
+                    value = "排查问题用",
+                    onClick = {
+                        logText = com.example.assistantkit.data.AppLog.lines().takeLast(300).joinToString("\n")
+                        logMsg = ""
+                        showLog = true
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
                 EntryRow(
@@ -367,7 +425,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .background(Pal.surface, RoundedCornerShape(13.dp))
                 .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
-                .clickable { showDev = true }
+                .pressable { showDev = true }
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -381,7 +439,7 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .background(Pal.surface, RoundedCornerShape(13.dp))
                 .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
-                .clickable { onShowNotice() }
+                .pressable { onShowNotice() }
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -425,12 +483,90 @@ fun SettingsScreen(
         )
     }
 
+    if (showLog) {
+        NoScrimDialog(onDismissRequest = { showLog = false }) {
+            Column(
+                Modifier
+                    .background(Pal.surface, RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+            ) {
+                Text("日志", fontSize = 15.sp, fontWeight = FontWeight.W800, color = Pal.t1)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "只记动作与失败点，不记内容、不记 Key。",
+                    fontSize = 10.sp,
+                    color = Pal.t3
+                )
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier
+                        .height(300.dp)
+                        .fillMaxWidth()
+                        .background(Pal.bg, RoundedCornerShape(10.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        if (logText.isBlank()) "还没有记录" else logText,
+                        fontSize = 9.sp,
+                        color = Pal.t2,
+                        lineHeight = 13.sp
+                    )
+                }
+                if (logMsg.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(logMsg, fontSize = 10.sp, color = Pal.acInk)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "导出",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Pal.surface,
+                        modifier = Modifier
+                            .background(Pal.ac, RoundedCornerShape(9.dp))
+                            .pressable {
+                                val path = com.example.assistantkit.data.AppLog.export(context)
+                                logMsg = "已写到 " + path
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                    Text(
+                        "清空",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Pal.t2,
+                        modifier = Modifier
+                            .background(Pal.track, RoundedCornerShape(9.dp))
+                            .pressable {
+                                com.example.assistantkit.data.AppLog.clear(context)
+                                logText = ""
+                                logMsg = "已清空"
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "关闭",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Pal.t2,
+                        modifier = Modifier
+                            .pressable { showLog = false }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+
     if (showDev) {
         DevDocDialog(onClose = { showDev = false })
     }
 
     if (showClear) {
-        Dialog(onDismissRequest = { showClear = false }) {
+        NoScrimDialog(onDismissRequest = { showClear = false }) {
             Column(
                 Modifier
                     .background(Pal.surface, RoundedCornerShape(16.dp))
@@ -451,7 +587,7 @@ fun SettingsScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Pal.t2,
-                        modifier = Modifier.clickable { showClear = false }.padding(8.dp)
+                        modifier = Modifier.pressable { showClear = false }.padding(8.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -461,7 +597,7 @@ fun SettingsScreen(
                         color = Pal.surface,
                         modifier = Modifier
                             .background(Pal.ac, RoundedCornerShape(9.dp))
-                            .clickable {
+                            .pressable {
                                 showClear = false
                                 onClearData()
                             }
@@ -480,7 +616,7 @@ private fun OptionRow(title: String, desc: String, selected: Boolean, onClick: (
             .fillMaxWidth()
             .background(if (selected) Pal.acSoft else Pal.bg, RoundedCornerShape(11.dp))
             .border(1.dp, if (selected) Pal.ac.copy(alpha = 0.4f) else Pal.line, RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick)
+            .pressable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -507,7 +643,7 @@ private fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
         color = if (on) Pal.surface else Pal.t2,
         modifier = Modifier
             .background(if (on) Pal.ac else Pal.track, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .pressable { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp)
     )
 }
@@ -520,7 +656,7 @@ private fun EntryRow(title: String, value: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .background(Pal.bg, RoundedCornerShape(11.dp))
             .border(1.dp, Pal.line, RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick)
+            .pressable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -539,7 +675,7 @@ private fun ArchiveDialog(
     onUndo: ((Int) -> Unit)?,
     onClose: () -> Unit
 ) {
-    Dialog(onDismissRequest = onClose) {
+    NoScrimDialog(onDismissRequest = onClose) {
         Column(
             Modifier
                 .background(Pal.surface, RoundedCornerShape(16.dp))
@@ -562,7 +698,7 @@ private fun ArchiveDialog(
                                     color = Pal.acInk,
                                     modifier = Modifier
                                         .background(Pal.acSoft, RoundedCornerShape(6.dp))
-                                        .clickable { onUndo(i) }
+                                        .pressable { onUndo(i) }
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
@@ -576,7 +712,7 @@ private fun ArchiveDialog(
                 Modifier
                     .fillMaxWidth()
                     .background(Pal.track, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onClose)
+                    .pressable { onClose() }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -627,7 +763,7 @@ private fun SmallField(
             color = Pal.acInk,
             modifier = Modifier
                 .background(Pal.acSoft, RoundedCornerShape(7.dp))
-                .clickable { onSave() }
+                .pressable { onSave() }
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
@@ -681,7 +817,7 @@ private val DEV_DOC = listOf(
 
 @Composable
 private fun DevDocDialog(onClose: () -> Unit) {
-    Dialog(
+    NoScrimDialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -707,7 +843,7 @@ private fun DevDocDialog(onClose: () -> Unit) {
                     color = Pal.t2,
                     modifier = Modifier
                         .background(Pal.surface, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClose)
+                        .pressable { onClose() }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
@@ -726,6 +862,49 @@ private fun DevDocDialog(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun GreetField(
+    value: String,
+    hint: String,
+    limit: Int,
+    onChange: (String) -> Unit
+) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(Pal.bg, RoundedCornerShape(9.dp))
+            .border(1.dp, Pal.line, RoundedCornerShape(9.dp))
+            .tapNoRipple { focus.requestFocus() },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = value,
+                    onValueChange = { onChange(it.take(limit)) },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.sp, color = Pal.t1),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus),
+                    decorationBox = { inner ->
+                        if (value.isEmpty()) {
+                            Text(hint, fontSize = 11.sp, color = Pal.t3)
+                        }
+                        inner()
+                    }
+                )
+            }
+            Text(value.length.toString() + "/" + limit, fontSize = 9.sp, color = Pal.t3)
         }
     }
 }
