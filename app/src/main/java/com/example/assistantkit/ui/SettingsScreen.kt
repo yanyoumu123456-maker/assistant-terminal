@@ -290,10 +290,15 @@ fun SettingsScreen(
                                 textStyle = TextStyle(fontSize = 11.sp, color = Pal.t1),
                                 modifier = Modifier.fillMaxWidth(),
                                 decorationBox = { inner ->
-                                    if (keyDraft.isEmpty()) {
-                                        Text("sk- 开头的 Key", fontSize = 10.sp, color = Pal.t3)
+                                    Box(
+                                        Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (keyDraft.isEmpty()) {
+                                            Text("sk- 开头的 Key", fontSize = 10.sp, color = Pal.t3)
+                                        }
+                                        inner()
                                     }
-                                    inner()
                                 }
                             )
                         }

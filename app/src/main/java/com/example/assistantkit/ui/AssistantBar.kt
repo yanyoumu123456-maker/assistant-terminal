@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -173,15 +174,19 @@ fun AssistantBar(
                             textStyle = TextStyle(fontSize = 12.sp, color = Pal.t1, lineHeight = 16.sp),
                             modifier = Modifier.fillMaxWidth(),
                             decorationBox = { inner ->
-                                if (input.isEmpty()) {
-                                    Text(
-                                        "例：午饭 12 块记吃饭 / 下周三交宪法作业",
-                                        fontSize = 10.sp,
-                                        color = Pal.t3,
-                                        modifier = Modifier.align(Alignment.CenterStart)
-                                    )
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (input.isEmpty()) {
+                                        Text(
+                                            "例：午饭 12 块记吃饭 / 下周三交宪法作业",
+                                            fontSize = 10.sp,
+                                            color = Pal.t3
+                                        )
+                                    }
+                                    inner()
                                 }
-                                inner()
                             }
                         )
                     }

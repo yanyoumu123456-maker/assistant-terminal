@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.example.assistantkit.data.Locator
 import com.example.assistantkit.data.WeatherApi
 import com.example.assistantkit.data.WeatherInfo
+import com.example.assistantkit.data.WeatherOutcome
 
 /**
  * 今天页顶部的天气行。
@@ -50,15 +52,29 @@ fun WeatherLine(
     var busy by remember { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var errMsg by remember { mutableStateOf("") }
 
     fun load() {
         busy = true
+        errMsg = ""
         Locator.current(context) { latLon ->
             Thread {
-                val got = latLon?.let { (lat, lon) -> WeatherApi.fetchByLocation(lat, lon) }
-                    ?: WeatherApi.fetchByCity(city)
-                info = got
-                failed = got == null
+                val outcome = if (latLon != null) {
+                    WeatherApi.fetchByLocation(latLon.first, latLon.second)
+                } else {
+                    WeatherApi.fetchByCity(city)
+                }
+                when (outcome) {
+                    is WeatherOutcome.Ok -> {
+                        info = outcome.info
+                        failed = false
+                    }
+                    is WeatherOutcome.Fail -> {
+                        info = null
+                        failed = true
+                        errMsg = outcome.message
+                    }
+                }
                 busy = false
             }.start()
         }
@@ -91,8 +107,8 @@ fun WeatherLine(
         else -> fallbackWind
     }
 
+    Column(modifier = modifier) {
     Row(
-        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start
     ) {
@@ -126,5 +142,16 @@ fun WeatherLine(
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
+    }
+
+    if (failed && errMsg.isNotBlank()) {
+        Text(
+            "天气失败：" + errMsg,
+            fontSize = 9.sp,
+            color = Pal.t3,
+            lineHeight = 12.sp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
     }
 }

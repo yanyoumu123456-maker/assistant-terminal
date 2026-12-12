@@ -16,13 +16,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 天气：一条请求搞定，不注册、不要 Key。
+ * 天气：优先 Open-Meteo（给经纬度就给数据，不用注册、不用 Key），
+ * 连不上再退到 uapis.cn 兜一层；两个都不行就把失败原因原样交给界面显示。
  *
- * 拿到经纬度直接打 https://uapis.cn/api/v1/misc/weather?lat=..&lon=..，
- * 它会把坐标反查成城市并返回中文字段；没有定位权限时可以改用 ?city=城市名。
- *
- * 接口随时可能变，所以这里失败一律返回 null，由界面退回 board.json 里手填的天气。
- * 将来换源只改 fetch()，别的地方不用动。
+ * 之前只挂 uapis 一家，它是第三方聚合站，挂了整条天气链路就空白，所以改成主备两源。
  */
 
 data class WeatherInfo(
@@ -33,7 +30,6 @@ data class WeatherInfo(
     val windPower: String,
     val humidity: Int
 ) {
-    /** 一行给界面用：小雨 10.5° */
     fun line(): String {
         val t = if (temperature.isFinite()) {
             val rounded = Math.round(temperature * 10.0) / 10.0
@@ -45,52 +41,161 @@ data class WeatherInfo(
     fun wind(): String = listOf(windDirection, windPower).filter { it.isNotBlank() }.joinToString(" ")
 }
 
+sealed class WeatherOutcome {
+    data class Ok(val info: WeatherInfo) : WeatherOutcome()
+    data class Fail(val message: String) : WeatherOutcome()
+}
+
 object WeatherApi {
 
-    private const val ENDPOINT = "https://uapis.cn/api/v1/misc/weather"
-    private const val TIMEOUT_MS = 6000
+    private const val OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
+    private const val UAPIS = "https://uapis.cn/api/v1/misc/weather"
+    private const val TIMEOUT_MS = 7000
 
-    fun fetchByLocation(lat: Double, lon: Double): WeatherInfo? =
-        fetch("$ENDPOINT?lat=$lat&lon=$lon")
+    fun fetchByLocation(lat: Double, lon: Double): WeatherOutcome {
+        val reasons = mutableListOf<String>()
 
-    fun fetchByCity(city: String): WeatherInfo? {
-        if (city.isBlank()) return null
-        val q = java.net.URLEncoder.encode(city, "UTF-8")
-        return fetch("$ENDPOINT?city=$q")
+        openMeteo(lat, lon).fold(
+            onSuccess = { return WeatherOutcome.Ok(it) },
+            onFailure = { reasons.add("Open-Meteo：" + (it.message ?: "失败")) }
+        )
+        uapis(lat, lon).fold(
+            onSuccess = { return WeatherOutcome.Ok(it) },
+            onFailure = { reasons.add("uapis：" + (it.message ?: "失败")) }
+        )
+
+        return WeatherOutcome.Fail(reasons.joinToString("；"))
     }
 
-    private fun fetch(url: String): WeatherInfo? {
+    fun fetchByCity(city: String): WeatherOutcome {
+        if (city.isBlank()) return WeatherOutcome.Fail("没有城市名")
+        val reasons = mutableListOf<String>()
+        uapisByCity(city).fold(
+            onSuccess = { return WeatherOutcome.Ok(it) },
+            onFailure = { reasons.add("uapis：" + (it.message ?: "失败")) }
+        )
+        return WeatherOutcome.Fail(reasons.joinToString("；"))
+    }
+
+    private fun openMeteo(lat: Double, lon: Double): Result<WeatherInfo> = runCatching {
+        val url = OPEN_METEO + "?latitude=" + lat + "&longitude=" + lon +
+            "&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m" +
+            "&timezone=Asia%2FShanghai"
+        val body = get(url, auth = null)
+        val cur = JSONObject(body).getJSONObject("current")
+        WeatherInfo(
+            city = "",
+            weather = wmoText(cur.optInt("weather_code", -1)),
+            temperature = cur.optDouble("temperature_2m", Double.NaN),
+            windDirection = windDirText(cur.optDouble("wind_direction_10m", Double.NaN)),
+            windPower = windPowerText(cur.optDouble("wind_speed_10m", Double.NaN)),
+            humidity = cur.optInt("relative_humidity_2m", -1)
+        )
+    }
+
+    private fun uapis(lat: Double, lon: Double): Result<WeatherInfo> = runCatching {
+        val body = get(UAPIS + "?lat=" + lat + "&lon=" + lon, auth = null)
+        val o = JSONObject(body)
+        WeatherInfo(
+            city = o.optString("city"),
+            weather = o.optString("weather"),
+            temperature = o.optDouble("temperature", Double.NaN),
+            windDirection = o.optString("wind_direction"),
+            windPower = o.optString("wind_power"),
+            humidity = o.optInt("humidity", -1)
+        )
+    }
+
+    private fun uapisByCity(city: String): Result<WeatherInfo> = runCatching {
+        val q = java.net.URLEncoder.encode(city, "UTF-8")
+        val body = get(UAPIS + "?city=" + q, auth = null)
+        val o = JSONObject(body)
+        WeatherInfo(
+            city = o.optString("city"),
+            weather = o.optString("weather"),
+            temperature = o.optDouble("temperature", Double.NaN),
+            windDirection = o.optString("wind_direction"),
+            windPower = o.optString("wind_power"),
+            humidity = o.optInt("humidity", -1)
+        )
+    }
+
+    private fun get(url: String, auth: String?): String {
         var conn: HttpURLConnection? = null
-        return try {
+        try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "assistantkit")
+                if (auth != null) setRequestProperty("Authorization", auth)
             }
-            if (conn.responseCode !in 200..299) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val o = JSONObject(body)
-            WeatherInfo(
-                city = o.optString("city"),
-                weather = o.optString("weather"),
-                temperature = o.optDouble("temperature", Double.NaN),
-                windDirection = o.optString("wind_direction"),
-                windPower = o.optString("wind_power"),
-                humidity = o.optInt("humidity", -1)
-            )
-        } catch (e: Exception) {
-            null
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+            return conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             try { conn?.disconnect() } catch (e: Exception) { }
         }
     }
+
+    /** WMO 天气码 → 中文。 */
+    private fun wmoText(code: Int): String = when (code) {
+        0 -> "晴"
+        1 -> "晴间多云"
+        2 -> "多云"
+        3 -> "阴"
+        45, 48 -> "雾"
+        51, 53, 55 -> "毛毛雨"
+        56, 57 -> "冻毛毛雨"
+        61 -> "小雨"
+        63 -> "中雨"
+        65 -> "大雨"
+        66, 67 -> "冻雨"
+        71 -> "小雪"
+        73 -> "中雪"
+        75 -> "大雪"
+        77 -> "米雪"
+        80 -> "阵雨"
+        81 -> "强阵雨"
+        82 -> "暴雨"
+        85 -> "阵雪"
+        86 -> "强阵雪"
+        95 -> "雷阵雨"
+        96, 99 -> "雷暴伴冰雹"
+        else -> ""
+    }
+
+    private fun windDirText(deg: Double): String {
+        if (!deg.isFinite()) return ""
+        val dirs = listOf("北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风")
+        val idx = (((deg % 360) + 360) % 360 / 45.0).toInt() % 8
+        return dirs[idx]
+    }
+
+    /** km/h → 风力等级（蒲福风级简化）。 */
+    private fun windPowerText(kmh: Double): String {
+        if (!kmh.isFinite()) return ""
+        val level = when {
+            kmh < 1 -> 0
+            kmh < 6 -> 1
+            kmh < 12 -> 2
+            kmh < 20 -> 3
+            kmh < 29 -> 4
+            kmh < 39 -> 5
+            kmh < 50 -> 6
+            kmh < 62 -> 7
+            kmh < 75 -> 8
+            kmh < 89 -> 9
+            else -> 10
+        }
+        return level.toString() + " 级"
+    }
 }
 
 /**
- * 定位：只要模糊位置，够反查城市用。
- * 先取系统缓存的位置（快），没有再单独请求一次（慢，但准一些）。
+ * 定位：只要模糊位置，够换城市用。
+ * 先取系统缓存的位置（快），没有再单独请求一次。
  */
 object Locator {
 
@@ -106,8 +211,6 @@ object Locator {
         for (provider in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
             val loc: Location? = try {
                 if (lm.isProviderEnabled(provider)) lm.getLastKnownLocation(provider) else null
-            } catch (e: SecurityException) {
-                null
             } catch (e: Exception) {
                 null
             }
@@ -161,8 +264,6 @@ object Locator {
                     Looper.getMainLooper()
                 )
             }
-        } catch (e: SecurityException) {
-            onDone(null)
         } catch (e: Exception) {
             onDone(null)
         }
