@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +90,14 @@ fun TimetableScreen(
     }
 
     val now = rememberNow()
-    val week = schedule.weekOf(now.toLocalDate())
+    val currentWeek = schedule.weekOf(now.toLocalDate())
+    var pickedWeek by remember { mutableStateOf<Int?>(null) }
+    val maxWeek = maxOf(
+        currentWeek ?: 1,
+        schedule.lessons.flatMap { it.weeks }.maxOrNull() ?: 1,
+        16
+    ).coerceAtLeast(1)
+    val week = pickedWeek?.coerceIn(1, maxWeek) ?: currentWeek
     val dayCount = maxOf(5, schedule.lessons.maxOfOrNull { it.day } ?: 5).coerceAtMost(DAY_NAMES.size)
     val periodCount = (schedule.periods.maxOfOrNull { it.index } ?: 12).coerceIn(1, 14)
 
@@ -134,6 +142,45 @@ fun TimetableScreen(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
 
+            }
+        }
+
+        if (!schedule.isEmpty) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Pal.surface, RoundedCornerShape(11.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WeekStep("‹", enabled = week != null && week > 1) {
+                    pickedWeek = ((week ?: 1) - 1).coerceAtLeast(1)
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (week == null) "全部周次" else "第 " + week + " 周",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W800,
+                        color = Pal.t1
+                    )
+                }
+                WeekStep("›", enabled = week != null && week < maxWeek) {
+                    pickedWeek = ((week ?: 1) + 1).coerceAtMost(maxWeek)
+                }
+                if (currentWeek != null && week != currentWeek) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "回到本周",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Pal.acInk,
+                        modifier = Modifier
+                            .background(Pal.acSoft, RoundedCornerShape(7.dp))
+                            .clickable { pickedWeek = null }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
 
@@ -401,5 +448,24 @@ private fun EmptyTimetable(board: Board, onOpenMap: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun WeekStep(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .background(if (enabled) Pal.acSoft else Pal.track, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) Pal.acInk else Pal.t3
+        )
     }
 }
