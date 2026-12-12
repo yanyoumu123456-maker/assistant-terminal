@@ -1,0 +1,29 @@
+# Gradle 与构建产物
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 本机配置（含 SDK 路径与用户名，绝对不要提交）
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin 编译缓存
+.kotlin/
+
+# 签名文件：调试签名由构建脚本自动生成，正式签名自己保管
+*.jks
+*.keystore
+
+# 安装包（发布走 Releases，不塞进仓库）
+*.apk
+*.aab
+
+# 系统垃圾
+.DS_Store
+Thumbs.db

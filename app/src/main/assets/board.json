@@ -1,0 +1,69 @@
+{
+  "clock": "",
+  "status": "",
+  "kicker": "",
+  "greeting": "你好，",
+  "greetingAccent": "祝你生活愉快",
+  "weather": "",
+  "wind": "",
+  "city": "",
+  "undatedCount": 0,
+  "today": {
+    "totalCourses": 0,
+    "totalHours": "",
+    "courses": []
+  },
+  "todos": [],
+  "todoGroups": [],
+  "ledger": {
+    "month": "",
+    "balance": 0.00,
+    "expense": 0.00,
+    "income": 0.00,
+    "opening": 0.00,
+    "days": []
+  },
+  "timetable": [],
+  "slots": [],
+  "termStart": "",
+  "periods": [
+    { "index": 1, "start": "08:30", "end": "09:10" },
+    { "index": 2, "start": "09:15", "end": "09:55" },
+    { "index": 3, "start": "10:20", "end": "11:00" },
+    { "index": 4, "start": "11:05", "end": "11:45" },
+    { "index": 5, "start": "11:50", "end": "12:30" },
+    { "index": 6, "start": "14:00", "end": "14:40" },
+    { "index": 7, "start": "14:45", "end": "15:25" },
+    { "index": 8, "start": "15:50", "end": "16:30" },
+    { "index": 9, "start": "16:35", "end": "17:15" },
+    { "index": 10, "start": "19:00", "end": "19:40" },
+    { "index": 11, "start": "19:45", "end": "20:25" },
+    { "index": 12, "start": "20:30", "end": "21:10" }
+  ],
+  "weekLabel": "",
+  "weekSummary": "",
+  "todayIndex": -1,
+  "map": {
+    "title": "校园地图",
+    "image": "",
+    "bounds": { "north": 0.0, "south": 0.0, "west": 0.0, "east": 0.0 },
+    "spots": [
+      { "code": "3", "label": "毓才楼（三教）", "note": "中部 · 保卫处西侧", "x": 0.51, "y": 0.51 },
+      { "code": "4", "label": "博学楼（四教）", "note": "东北侧 · 罗马广场东", "x": 0.67, "y": 0.72 },
+      { "code": "5", "label": "致知楼（五教）", "note": "中西侧 · 湖畔北", "x": 0.32, "y": 0.43 },
+      { "code": "图", "label": "图书馆", "note": "毓秀湖西岸", "x": 0.34, "y": 0.68 },
+      { "code": "敬", "label": "敬业楼", "note": "中门东侧", "x": 0.57, "y": 0.59 },
+      { "code": "活", "label": "学生活动中心", "note": "风雨广场西", "x": 0.74, "y": 0.61 },
+      { "code": "体", "label": "北苑操场", "note": "东北角", "x": 0.82, "y": 0.75 },
+      { "code": "东苑", "label": "东苑宿舍", "note": "西南侧 · 三食堂旁", "x": 0.17, "y": 0.71 },
+      { "code": "南苑", "label": "南苑宿舍", "note": "西北侧 · 南苑操场上", "x": 0.21, "y": 0.38 },
+      { "code": "西苑", "label": "西苑宿舍", "note": "正北 · 二食堂旁", "x": 0.40, "y": 0.16 },
+      { "code": "北苑", "label": "北苑宿舍", "note": "东北 · 一食堂旁", "x": 0.81, "y": 0.34 },
+      { "code": "南门", "label": "南门", "note": "西南出入口", "x": 0.29, "y": 0.97 },
+      { "code": "中门", "label": "中门", "note": "正南出入口", "x": 0.50, "y": 0.96 },
+      { "code": "北门", "label": "北门", "note": "东南出入口", "x": 0.70, "y": 0.97 },
+      { "code": "小北门", "label": "小北门", "note": "北门东侧小门", "x": 0.82, "y": 0.97 }
+    ],
+    "samples": []
+  }
+}
