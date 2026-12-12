@@ -70,7 +70,6 @@ fun MapScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Pal.bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp)

@@ -118,7 +118,6 @@ fun TimetableScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Pal.bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 120.dp)

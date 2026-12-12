@@ -88,7 +88,6 @@ fun TodoScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(Pal.bg)
             .statusBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp

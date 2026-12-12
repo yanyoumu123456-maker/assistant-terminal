@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.assistantkit.data.AppLog
 import com.example.assistantkit.data.AssetsSource
@@ -148,7 +150,20 @@ private fun BoardApp(board: Board) {
         index = mapIndex
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Pal.bg)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Pal.bg)
+            // 全局底色：顶部一层很淡的主题蓝，往下淡出。
+            // 铺在最底层，各页面不要再自己刷底色，玻璃卡片才有东西可透。
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0x3A1B62B8),
+                    0.32f to Color(0x141B62B8),
+                    0.70f to Color(0x001B62B8)
+                )
+            )
+    ) {
         AnimatedContent(
             targetState = current,
             transitionSpec = {

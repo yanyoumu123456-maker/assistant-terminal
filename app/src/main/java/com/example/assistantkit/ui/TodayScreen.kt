@@ -104,7 +104,6 @@ fun TodayScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Pal.bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 120.dp)
