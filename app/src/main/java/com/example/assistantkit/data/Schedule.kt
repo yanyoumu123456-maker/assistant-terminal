@@ -51,8 +51,13 @@ data class Schedule(
         return (days / 7).toInt() + 1
     }
 
+    /**
+     * 某天、某一周有哪些课。
+     * 周次没认出来的（weeks 为空）不再当「每周都上」：它们在课表页下面单独列出来，等用户补。
+     * week 为 null 表示还没设开学日期，这时不做周次过滤。
+     */
     fun lessonsOn(day: Int, week: Int?): List<Lesson> =
-        lessons.filter { it.day == day && (week == null || it.weeks.isEmpty() || it.weeks.contains(week)) }
+        lessons.filter { it.day == day && (week == null || it.weeks.contains(week)) }
             .sortedBy { it.s1 }
 
     /** 某天按时间排好的一串课，附带起止钟点。 */
@@ -89,11 +94,19 @@ data class Session(val timed: Timed, val state: SessionState)
 
 object WeeksText {
 
-    /** 把教务那种「7-9周(单)，8-12周」展开成周次集合。括号、顿号、逗号、第字都吃。 */
+    /**
+     * 把教务那种「7-9周(单)，8-12周」展开成周次集合。括号、顿号、逗号、第字都吃。
+     *
+     * 教务常把节次写在周次前面，形如「(1-2节)5-16周」「(11-12节)6-13周,15周」。
+     * 这段必须先剥掉：否则按逗号切出来的第一段含「节」字会被整段跳过，
+     * 周次就只剩后半截甚至全空——「茶马古道显示成每周都有」就是这么来的。
+     */
     fun parse(raw: String): Set<Int> {
         if (raw.isBlank()) return emptySet()
         var t = raw
         t = t.replace("（", "(").replace("）", ")")
+        t = t.replace(Regex("\\(\\s*[0-9]+\\s*[-~至]?\\s*[0-9]*\\s*节\\s*\\)"), "")
+        t = t.replace(Regex("第?\\s*[0-9]+\\s*[-~至]?\\s*[0-9]*\\s*节"), "")
         t = t.replace("，", ",").replace("、", ",").replace("；", ",").replace(";", ",")
         t = t.replace("周", "").replace("第", "").replace(" ", "")
         val out = sortedSetOf<Int>()

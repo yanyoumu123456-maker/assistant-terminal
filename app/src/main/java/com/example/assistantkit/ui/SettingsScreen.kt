@@ -461,7 +461,12 @@ fun SettingsScreen(
                 LocalData.save(context, next)
                 onLocalData(next)
             },
-            onClose = { showDone = false }
+            onClose = { showDone = false },
+            onClearAll = {
+                val next = localData.copy(done = emptyList())
+                LocalData.save(context, next)
+                onLocalData(next)
+            }
         )
     }
 
@@ -673,8 +678,10 @@ private fun ArchiveDialog(
     empty: String,
     lines: List<String>,
     onUndo: ((Int) -> Unit)?,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onClearAll: (() -> Unit)? = null
 ) {
+    var clearConfirm by remember { mutableStateOf(false) }
     NoScrimDialog(onDismissRequest = onClose) {
         Column(
             Modifier
@@ -704,6 +711,60 @@ private fun ArchiveDialog(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+            // 一键清理：只在这类记录越积越多时才有用，点第一下只是问一句，第二下才真删
+            if (onClearAll != null && lines.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                if (!clearConfirm) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Pal.track, RoundedCornerShape(10.dp))
+                            .pressable { clearConfirm = true }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "一键清理这 " + lines.size + " 条",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Pal.t2
+                        )
+                    }
+                } else {
+                    Text(
+                        "清掉之后找不回来，确定吗？",
+                        fontSize = 11.sp,
+                        color = Pal.t2,
+                        lineHeight = 16.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "算了",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Pal.t2,
+                            modifier = Modifier
+                                .pressable { clearConfirm = false }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "确认清空",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Pal.surface,
+                            modifier = Modifier
+                                .background(Pal.ac, RoundedCornerShape(8.dp))
+                                .pressable {
+                                    clearConfirm = false
+                                    onClearAll()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
                     }
                 }
             }
@@ -791,7 +852,7 @@ private val DEV_DOC = listOf(
     "撞课" to "同一星期同一节次目前只画一门课，第二门会被挤掉，这是已知缺陷，改进方式是格子里竖向堆叠或加角标计数。",
 
     "待办分档" to "每条待办只存一个 daysLeft（距今天数）。分档由它现算：小于零逾期、等于零今天、等于一是明天、两到七天临近、八天以上远期、999 及以上视为无期（即没填截止日）。分档口径与电脑端的助手终端一致，颜色也照着它：红、橙、黄、青、灰、米。",
-    "完成与撤销" to "点对勾不是删，是搬进 done 列表并记完成时间；已完成在设置里能看，能撤回，撤回后退回待办并置为无期。删除与完成是两条路径，互不影响。",
+    "完成与撤销" to "点对勾不是删，是搬进 done 列表并记完成时间；已完成在设置里能看，能撤回，撤回后照原到期日回到待办（完成时没记日期的仍为无期）。这份记录可以一键清理，清掉就找不回来。删除与完成是两条路径，互不影响。",
 
     "账本的月份" to "按自然月分，月份键就是日期的前七位。任何时刻页面只显示当月流水；一号零点一过，当月键变了，页面自动换月，不需要定时任务。",
     "期初结转" to "某月期初 = 起始余额 + 该月之前所有月份的收支净额。所以上月结转是算出来的，不是存下来的，避免两处数字打架。余额 = 期初 + 当月收入 - 当月支出。",

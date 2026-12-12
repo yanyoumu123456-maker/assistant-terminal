@@ -26,7 +26,9 @@ data class Todo(
     val title: String,
     val sub: String,
     val daysLeft: Int,
-    val color: Long
+    val color: Long,
+    /** 唯一标识：本地待办用它当列表 key，也用来认出被点的是哪一条。静态待办留空。 */
+    val id: String = ""
 )
 
 data class TodoGroup(val name: String, val items: List<Todo>)
@@ -313,7 +315,8 @@ object BoardJson {
         title = o.optString("title"),
         sub = o.optString("sub"),
         daysLeft = o.optInt("daysLeft", 0),
-        color = parseColor(o.optString("color"))
+        color = parseColor(o.optString("color")),
+        id = o.optString("id")
     )
 }
 

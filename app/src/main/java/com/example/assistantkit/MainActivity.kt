@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.example.assistantkit.data.AppLog
 import com.example.assistantkit.data.AssetsSource
 import com.example.assistantkit.data.Board
 import com.example.assistantkit.data.BoardSource
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLog()
         val board: Board = try {
             source.load(this)
         } catch (e: Exception) {
@@ -71,6 +74,22 @@ class MainActivity : ComponentActivity() {
             BoardTheme {
                 BoardApp(board)
             }
+        }
+    }
+
+    /**
+     * 崩了也留一条记录：把异常类型、消息和头几行栈写进日志再落盘，
+     * 重开 App 到设置 → 档案 → 日志就能看到，不用连电脑抓 logcat。
+     */
+    private fun installCrashLog() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching {
+                AppLog.d("崩溃", e.javaClass.name + ": " + (e.message ?: ""))
+                e.stackTrace.take(14).forEach { AppLog.d("崩溃", "  at " + it.toString()) }
+                AppLog.export(applicationContext)
+            }
+            prev?.uncaughtException(thread, e)
         }
     }
 }
@@ -108,7 +127,16 @@ private fun BoardApp(board: Board) {
     var local by remember { mutableStateOf(LocalData.load(context)) }
     // 三份视图各摘各的：台账只认本地待办，账本只认本地流水，今天页的静态部分只认 assets。
     // 拆开以后删一条台账只让 todos 换新实例，账本与今天页的参数原样不变，Compose 会跳过它们。
-    val todos = remember(board, local.todos) { LocalData.mergedTodos(board, local) }
+    // 台账天数按当天现算：跨过零点得重算一遍，否则「今天」那一档会一直挂着今天
+    var todayKey by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            val d = java.time.LocalDate.now().toString()
+            if (d != todayKey) todayKey = d
+        }
+    }
+    val todos = remember(board, local.todos, todayKey) { LocalData.mergedTodos(board, local) }
     val ledger = remember(local.entries, local.baseOpening) { LocalData.ledgerOf(local) }
     val todayStatics = remember(board) { TodayStatics.of(board) }
     var mapRoom by remember { mutableStateOf<String?>(null) }
@@ -160,11 +188,11 @@ private fun BoardApp(board: Board) {
                 "todo" -> TodoScreen(
                     todos,
                     localTodos = local.todos,
-                    onAddTodo = ({ rec ->
-                        val next = local.plusTodos(listOf(rec))
+                    onAddTodo = { title, sub, days ->
+                        val next = local.plusTodos(listOf(LocalData.newTodo(title, sub, days, local.todos)))
                         LocalData.save(context, next)
                         local = next
-                    }),
+                    },
                     onDeleteTodo = { rec ->
                         val next = local.minusTodo(rec)
                         LocalData.save(context, next)

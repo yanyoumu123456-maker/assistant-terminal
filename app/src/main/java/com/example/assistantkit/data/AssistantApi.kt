@@ -155,10 +155,11 @@ object AssistantApi {
                 val title = o.optString("title").trim()
                 if (title.isEmpty()) continue
                 todos.add(
-                    LocalData.TodoRec(
+                    LocalData.newTodo(
                         title = title,
                         sub = o.optString("sub").trim(),
-                        daysLeft = o.optInt("daysLeft", 999).let { if (it <= 0 && !o.has("daysLeft")) 999 else maxOf(it, 0) }
+                        daysLeft = o.optInt("daysLeft", 999).let { if (it <= 0 && !o.has("daysLeft")) 999 else maxOf(it, 0) },
+                        existing = todos
                     )
                 )
             }

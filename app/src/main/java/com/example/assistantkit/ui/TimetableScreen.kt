@@ -225,6 +225,7 @@ fun TimetableScreen(
             EmptyTimetable(board, onOpenMap)
         } else {
             ImportedGrid(schedule, week, dayCount, periodCount, onLessonClick = { detail = it })
+            UnresolvedLessons(schedule) { detail = it }
         }
     }
 
@@ -412,7 +413,75 @@ fun TimetableScreen(
 }
 
 private fun weekLessons(schedule: Schedule, week: Int?): List<com.example.assistantkit.data.Lesson> =
-    schedule.lessons.filter { week == null || it.weeks.isEmpty() || it.weeks.contains(week) }
+    schedule.lessons.filter { it.weeks.isNotEmpty() && (week == null || it.weeks.contains(week)) }
+
+/**
+ * 周次没认出来的课不在格子里按每周显示，改在网格下面列出来。
+ * 点一条打开详情，里面的「改这一节」能手动把周次补上；补完它就进格子，这条自己消失。
+ */
+@Composable
+private fun UnresolvedLessons(
+    schedule: Schedule,
+    onPick: (com.example.assistantkit.data.Lesson) -> Unit
+) {
+    val unknown = schedule.lessons
+        .filter { it.weeksUnknown }
+        .distinctBy { it.name + "/" + it.day + "/" + it.s1 + "/" + it.s2 }
+    if (unknown.isEmpty()) return
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp)
+    ) {
+        Text(
+            "周次没认出来的课（" + unknown.size + " 条）",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.W800,
+            color = Pal.t1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "这几门不放进上面的格子，点一条可以手动把周次补上",
+            fontSize = 10.sp,
+            color = Pal.t3
+        )
+        Spacer(Modifier.height(10.dp))
+        unknown.forEach { l ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .background(Pal.surface, RoundedCornerShape(11.dp))
+                    .border(1.dp, Pal.line, RoundedCornerShape(11.dp))
+                    .pressable { onPick(l) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(l.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Pal.t1)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "周" + ("一二三四五六日".getOrNull(l.day - 1)?.toString() ?: "?") +
+                                " 第 " + l.s1 + "-" + l.s2 + " 节" +
+                                if (l.raw.isBlank()) "" else "　·　" + l.raw,
+                            fontSize = 10.sp,
+                            color = Pal.t3
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("补周次", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Pal.acInk)
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "修复请联系开发者 QQ：3240374564",
+            fontSize = 10.sp,
+            color = Pal.t3
+        )
+    }
+}
 
 @Composable
 private fun ImportedGrid(

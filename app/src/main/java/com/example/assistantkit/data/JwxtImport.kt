@@ -161,20 +161,43 @@ fun fetchJs(xnm: String, xqm: String): String = """
             )
         }.distinctBy { it.name + "/" + it.day + "/" + it.s1 + "/" + it.s2 }
 
+        val unknownCount = lessons.count { it.weeksUnknown }
         AppLog.d(
             "jwxt",
-            "解析出 " + lessons.size + " 条；周次未识别 " + lessons.count { it.weeksUnknown } +
+            "解析出 " + lessons.size + " 条；周次未识别 " + unknownCount +
                 " 条；节次范围 " + (lessons.minOfOrNull { it.s1 } ?: 0) + "-" + (lessons.maxOfOrNull { it.s2 } ?: 0)
         )
         val note = when {
             lessons.isEmpty() -> "有课程字段但没解析出来，把下面的原文发我"
+            unknownCount > 0 -> "识别到 " + lessons.size + " 条，其中 " + unknownCount +
+                " 条周次没认出来，导入后可到课表下面手动补。修复请联系开发者 QQ：3240374564"
             else -> "识别到 " + lessons.size + " 条课程记录"
         }
         return ParseResult(lessons, raw, note)
     }
 
+    /**
+     * 从节次字段里取「第几节到第几节」。
+     *
+     * 教务有时把周次也串在同一个字段里，形如「(6-7节)5-16周」。
+     * 原来直接抓全部数字，得到 6、7、5、16，取最小最大就成了第 5 到第 16 节——
+     * 「第 8 周的宪法课跑到第 5 节」正是这个原因。所以先截到「节」字为止再取数字。
+     */
     private fun parseSpan(jc: String): Pair<Int, Int>? {
-        val cleaned = jc.replace("第", "").replace("节", "").replace(" ", "")
+        var s = jc.replace("（", "(").replace("）", ")").trim()
+        val cut = s.indexOf('节')
+        if (cut >= 0) {
+            val head = s.substring(0, cut)
+            val open = head.lastIndexOf('(')
+            s = if (open >= 0) head.substring(open + 1) else head
+        }
+        val cleaned = s.replace("第", "").replace("节", "").replace(" ", "").trim()
+        // 有的学校把两节连写成四位，如 0102 表示第 1、2 节
+        if (cleaned.matches(Regex("[0-9]{4}"))) {
+            val a = cleaned.substring(0, 2).toIntOrNull() ?: return null
+            val b = cleaned.substring(2, 4).toIntOrNull() ?: return null
+            if (a in 1..20 && b in 1..20) return minOf(a, b) to maxOf(a, b)
+        }
         val nums = Regex("[0-9]+").findAll(cleaned).map { it.value.toInt() }.toList()
         if (nums.isEmpty()) return null
         return if (nums.size >= 2) {

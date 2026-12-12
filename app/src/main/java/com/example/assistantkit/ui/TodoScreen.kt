@@ -2,9 +2,8 @@ package com.example.assistantkit.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,12 +31,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.assistantkit.data.LocalData
 import com.example.assistantkit.data.Todo
+
+private data class KeyedTodo(val todo: Todo, val key: String)
+
+/**
+ * 台账列表统一的补位动画：只做位移，不淡入淡出。
+ * 卡片带投影，淡入淡出会让阴影闪；而且整份列表每一项都得带它，
+ * 少一项，那一下的位移就没有过渡，看着像刷新。
+ */
+private val PlaceSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+)
 
 /**
  * 台账：六档按截止远近分组，只做展示与操作，分档口径统一交给 TodoLevels。
@@ -49,20 +59,31 @@ import com.example.assistantkit.data.Todo
 fun TodoScreen(
     todos: List<Todo>,
     localTodos: List<LocalData.TodoRec> = emptyList(),
-    onAddTodo: ((LocalData.TodoRec) -> Unit)? = null,
+    onAddTodo: ((String, String, Int) -> Unit)? = null,
     onDeleteTodo: ((LocalData.TodoRec) -> Unit)? = null,
     onDoneTodo: ((LocalData.TodoRec) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val buckets = remember(todos) {
         TodoLevels.ORDER.map { name ->
-            name to todos.filter { TodoLevels.of(it.daysLeft) == name }
+            val list = todos.filter { TodoLevels.of(it.daysLeft) == name }
+            // 本地待办拿自己那串唯一标识当 key；静态待办没有标识，退回按内容拼。
+            // 内容撞车时补序号，同一个 key 用两次会让列表直接崩。
+            val seen = HashMap<String, Int>()
+            name to list.map { t ->
+                val base = if (t.id.isNotBlank()) {
+                    name + "|" + t.id
+                } else {
+                    name + "|" + t.title + "|" + t.daysLeft + "|" + t.sub
+                }
+                val n = seen[base] ?: 0
+                seen[base] = n + 1
+                KeyedTodo(t, if (n == 0) base else base + "|same" + n)
+            }
         }
     }
-    // 本地记录按内容建索引，避免每行都线性查找一遍
-    val recIndex = remember(localTodos) {
-        localTodos.associateBy { it.title + "|" + it.sub + "|" + it.daysLeft }
-    }
+    // 本地记录按创建时刻建索引：这是唯一标识，内容相同的两条也不会认错人
+    val recIndex = remember(localTodos) { localTodos.associateBy { it.createdAt } }
 
     LazyColumn(
         modifier = modifier
@@ -74,85 +95,88 @@ fun TodoScreen(
         )
     ) {
         item(key = "head") {
-            Column {
-                Text("共 " + todos.size + " 条", fontSize = 12.sp, color = Pal.t3)
-                Spacer(Modifier.height(6.dp))
-                Text("台账", fontSize = 28.sp, fontWeight = FontWeight.W800, color = Pal.t1)
-                Spacer(Modifier.height(16.dp))
+            Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = PlaceSpec)) {
+                Column {
+                    Text("共 " + todos.size + " 条", fontSize = 12.sp, color = Pal.t3)
+                    Spacer(Modifier.height(6.dp))
+                    Text("台账", fontSize = 28.sp, fontWeight = FontWeight.W800, color = Pal.t1)
+                    Spacer(Modifier.height(16.dp))
+                }
             }
         }
 
         buckets.forEach { (name, items) ->
-            item(key = "bh-" + name) { BucketHead(name, items.size) }
-            if (items.isEmpty()) {
-                item(key = "empty-" + name) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
-                            .background(Color(0x66FFFFFF), RoundedCornerShape(13.dp)),
-                        contentAlignment = Alignment.Center
+            val hasItems = items.isNotEmpty()
+            // 没有条目的档位干脆不摆：档头连同后面的间隔一起收起，不留「没有」的空框
+            item(key = "bh-" + name) {
+                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = PlaceSpec)) {
+                    AnimatedVisibility(
+                        visible = hasItems,
+                        enter = expandVertically(animationSpec = tween(240)),
+                        exit = shrinkVertically(animationSpec = tween(240))
                     ) {
-                        Text("没有", fontSize = 11.sp, color = Pal.t3)
-                    }
-                }
-            } else {
-                items(
-                    count = items.size,
-                    key = { i -> name + "|" + items[i].title + "|" + items[i].daysLeft + "|" + items[i].sub }
-                ) { i ->
-                    // 这一层只负责位移动画：卡片带投影，淡入淡出会闪
-
-                    val t = items[i]
-                    val rec = recIndex[t.title + "|" + t.sub + "|" + t.daysLeft]
-                    Box(
-                        Modifier.animateItem(
-                            fadeInSpec = null,
-                            fadeOutSpec = null,
-                            placementSpec = androidx.compose.animation.core.spring(
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy
-                            )
-                        )
-                    ) {
-                        TodoRow(
-                            todo = t,
-                            rec = rec,
-                            onDone = { rec?.let { onDoneTodo?.invoke(it) } },
-                            onDelete = { rec?.let { onDeleteTodo?.invoke(it) } }
-                        )
+                        BucketHead(name, items.size)
                     }
                 }
             }
-            item(key = "gap-" + name) { Spacer(Modifier.height(18.dp)) }
+            items(
+                count = items.size,
+                key = { i -> items[i].key }
+            ) { i ->
+                // 这一层只负责位移动画：卡片带投影，淡入淡出会闪
+
+                val entry = items[i]
+                val t = entry.todo
+                val rec = recIndex[t.id]
+                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = PlaceSpec)) {
+                    TodoRow(
+                        todo = t,
+                        rec = rec,
+                        onDone = { rec?.let { onDoneTodo?.invoke(it) } },
+                        onDelete = { rec?.let { onDeleteTodo?.invoke(it) } }
+                    )
+                }
+            }
+            item(key = "gap-" + name) {
+                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = PlaceSpec)) {
+                    AnimatedVisibility(
+                        visible = hasItems,
+                        enter = expandVertically(animationSpec = tween(240)),
+                        exit = shrinkVertically(animationSpec = tween(240))
+                    ) {
+                        Spacer(Modifier.height(18.dp))
+                    }
+                }
+            }
         }
 
         if (onAddTodo != null) {
             item(key = "add") {
-                var showAdd by remember { mutableStateOf(false) }
-                Column {
-                    Spacer(Modifier.height(6.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Pal.surface, RoundedCornerShape(13.dp))
-                            .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
-                            .pressable { showAdd = true }
-                            .padding(vertical = 13.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("＋ 加一条台账", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Pal.acInk)
-                    }
-                }
-                if (showAdd) {
-                    TodoAddDialog(
-                        onDismiss = { showAdd = false },
-                        onConfirm = { title, sub, days ->
-                            onAddTodo(LocalData.TodoRec(title, sub, days))
-                            showAdd = false
+                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = PlaceSpec)) {
+                    var showAdd by remember { mutableStateOf(false) }
+                    Column {
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Pal.surface, RoundedCornerShape(13.dp))
+                                .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
+                                .pressable { showAdd = true }
+                                .padding(vertical = 13.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("＋ 加一条台账", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Pal.acInk)
                         }
-                    )
+                    }
+                    if (showAdd) {
+                        TodoAddDialog(
+                            onDismiss = { showAdd = false },
+                            onConfirm = { title, sub, days ->
+                                onAddTodo(title, sub, days)
+                                showAdd = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -212,18 +236,29 @@ private fun TodoRow(
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 到期日按今天现算，过了零点自己就走
+                    val dueText = if (todo.daysLeft >= 999) {
+                        ""
+                    } else {
+                        runCatching {
+                            LocalData.dateLabel(
+                                java.time.LocalDate.now().plusDays(todo.daysLeft.toLong()).toString()
+                            )
+                        }.getOrDefault("")
+                    }
+                    val subText = todo.sub.ifBlank {
+                        when {
+                            todo.daysLeft >= 999 -> "无期限"
+                            todo.daysLeft < 0 -> "已逾期"
+                            todo.daysLeft == 0 -> "今天到期"
+                            else -> "还有 " + todo.daysLeft + " 天"
+                        }
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(todo.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Pal.t1)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            todo.sub.ifBlank {
-                                when {
-                                    todo.daysLeft >= 999 -> "无期限"
-                                    todo.daysLeft < 0 -> "已逾期"
-                                    todo.daysLeft == 0 -> "今天到期"
-                                    else -> "还有 " + todo.daysLeft + " 天"
-                                }
-                            },
+                            if (dueText.isBlank()) subText else dueText + "　·　" + subText,
                             fontSize = 11.sp,
                             color = Pal.t3
                         )
