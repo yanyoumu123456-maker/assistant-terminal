@@ -2,6 +2,7 @@ package com.example.assistantkit.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,15 +19,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -254,27 +261,35 @@ fun LedgerScreen(
 
         if (onAddEntry != null) {
             Spacer(Modifier.height(16.dp))
-            ManualAddCard(
-                title = "＋ 记一笔支出",
-                fields = listOf(
-                    "amount" to "金额（元）",
-                    "item" to "事由",
-                    "cat" to "分类（吃饭/学习/数码/生活/交通/娱乐/健康/其他）"
-                )
-            ) { v ->
-                val amount = v.getOrNull(0).orEmpty().trim().toDoubleOrNull()
-                if (amount != null && amount > 0) {
-                    onAddEntry(
-                        LocalData.EntryRec(
-                            iso = LocalData.todayIso(),
-                            item = v.getOrNull(1).orEmpty().trim().ifBlank { "未命名支出" },
-                            cat = LedgerCats.normalize(v.getOrNull(2).orEmpty()),
-                            sub = "",
-                            amount = amount,
-                            kind = "expense"
+            var showExpense by remember { mutableStateOf(false) }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Pal.bg, RoundedCornerShape(13.dp))
+                    .border(1.dp, Pal.line, RoundedCornerShape(13.dp))
+                    .pressable { showExpense = true }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("＋ 记一笔支出", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Pal.acInk)
+            }
+            if (showExpense) {
+                ExpenseAddDialog(
+                    onDismiss = { showExpense = false },
+                    onConfirm = { itemName, amt, catName ->
+                        onAddEntry(
+                            LocalData.EntryRec(
+                                iso = LocalData.todayIso(),
+                                item = itemName,
+                                cat = catName,
+                                sub = "",
+                                amount = amt,
+                                kind = "expense"
+                            )
                         )
-                    )
-                }
+                        showExpense = false
+                    }
+                )
             }
             Spacer(Modifier.height(8.dp))
             ManualAddCard(
@@ -408,4 +423,111 @@ private fun CategoryPie(
 
 private object PalCopy {
     fun track() = androidx.compose.ui.graphics.Color(0xFFEDEFF1)
+}
+
+/**
+ * 记一笔支出：事由和金额照填，分类点标签选。
+ * 以前分类是个输入框，靠 LedgerCats.normalize 猜着归并，输错就静默落到「其他」；
+ * 现在直接点，颜色用的就是分类统计里那一套，选哪个就是哪个。
+ */
+@Composable
+private fun ExpenseAddDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, Double, String) -> Unit
+) {
+    var item by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf(LedgerCats.NAMES.first()) }
+
+    NoScrimDialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .background(Pal.surface, RoundedCornerShape(16.dp))
+                .padding(18.dp)
+        ) {
+            Text("记一笔支出", fontSize = 15.sp, fontWeight = FontWeight.W800, color = Pal.t1)
+            Spacer(Modifier.height(12.dp))
+            LedgerField("事由", item) { item = it }
+            Spacer(Modifier.height(8.dp))
+            LedgerField("金额（元）", amountText) { amountText = it }
+            Spacer(Modifier.height(12.dp))
+            Text("分类", fontSize = 10.sp, color = Pal.t3)
+            Spacer(Modifier.height(6.dp))
+            LedgerCats.NAMES.chunked(4).forEach { rowCats ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rowCats.forEach { name -> CatChip(name, cat == name) { cat = name } }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            val amount = amountText.trim().toDoubleOrNull()
+            val ok = amount != null && amount > 0
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "取消",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Pal.t2,
+                    modifier = Modifier.pressable { onDismiss() }.padding(8.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "保存",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (ok) Pal.surface else Pal.t3,
+                    modifier = Modifier
+                        .background(if (ok) Pal.ac else Pal.track, RoundedCornerShape(9.dp))
+                        .pressable {
+                            val a = amountText.trim().toDoubleOrNull()
+                            if (a != null && a > 0) {
+                                onConfirm(item.trim().ifBlank { "未命名支出" }, a, cat)
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatChip(name: String, on: Boolean, onClick: () -> Unit) {
+    val c = Color(LedgerCats.color(name))
+    Text(
+        name,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (on) Color.White else c,
+        modifier = Modifier
+            .background(if (on) c else c.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .pressable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    )
+}
+
+@Composable
+private fun LedgerField(label: String, value: String, onChange: (String) -> Unit) {
+    Column {
+        Text(label, fontSize = 10.sp, color = Pal.t3)
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .background(Pal.bg, RoundedCornerShape(9.dp))
+                .border(1.dp, Pal.line, RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(Modifier.padding(horizontal = 10.dp)) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.sp, color = Pal.t1),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
 }
